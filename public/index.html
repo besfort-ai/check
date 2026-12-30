@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-  <title>Besfort Check — Offline Diagnostic Suite</title>
+  <title>Besfort Check: Offline Diagnostic Suite</title>
   <style>
     @font-face {
       font-family: "Inter Display";
@@ -116,7 +116,6 @@
     nav.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 0.9375rem; }
     nav.site-nav a { color: var(--color-ink); text-decoration: none; font-weight: 500; padding-block: 8px; }
     nav.site-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
-    .header-status { display: flex; align-items: center; }
     .theme {
       display: flex; width: max-content; margin: 0; padding: 3px; border: 0;
       border-radius: 10px; background: var(--color-paper); font-size: 12px; font-weight: 500;
@@ -270,12 +269,6 @@
         <a href="https://tokenmeter.besfort.ai">TokenMeter</a>
         <a href="https://github.com/besfort-ai">GitHub</a>
       </nav>
-      <div class="header-status">
-        <div id="net-badge" class="badge" role="status" aria-live="polite">
-          <span class="dot"></span>
-          <span id="net-label">Checking network…</span>
-        </div>
-      </div>
     </header>
 
     <section class="hero">
@@ -618,7 +611,7 @@ set allowed-interface-list=all
         ext: '.xml,.txt',
         desc: 'Checks OPNsense config.xml exports for WAN WebGUI exposure, SSH settings, bogons, permissive rules, DNSSEC, and backups.',
         dropTitle: 'Drop an OPNsense <code>config.xml</code> export here',
-        dropHint: 'Parsed locally with browser DOMParser — zero bytes leave this device.',
+        dropHint: 'Parsed locally with browser DOMParser. Zero bytes leave this device.',
         engineLabel: 'Preview engine: client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline XML',
@@ -651,7 +644,7 @@ set allowed-interface-list=all
         ext: '.rsc,.txt',
         desc: 'Checks RouterOS /export (.rsc) files for insecure services, WAN Winbox/SSH exposure, missing input drop rules, open DNS resolvers, and MAC-server scope.',
         dropTitle: 'Drop a MikroTik <code>/export</code> (<code>.rsc</code>) file here',
-        dropHint: 'Parsed locally as plain text — zero bytes leave this device.',
+        dropHint: 'Parsed locally as plain text. Zero bytes leave this device.',
         engineLabel: 'Preview engine: client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline RSC',
@@ -666,19 +659,10 @@ set allowed-interface-list=all
     let lastReport = null;
 
     function updateNet() {
-      const badge = document.getElementById('net-badge');
-      const label = document.getElementById('net-label');
-      if (navigator.onLine) {
-        badge.classList.remove('offline');
-        label.textContent = 'Zero uploads — disconnect Wi-Fi to verify';
-      } else {
-        badge.classList.add('offline');
-        label.textContent = 'Network: Offline — 100% local';
-      }
+      updateIdleStatus();
     }
     window.addEventListener('online', updateNet);
     window.addEventListener('offline', updateNet);
-    updateNet();
 
     const go = new Go();
     WebAssembly.instantiateStreaming(fetch('./besfort-check.wasm'), go.importObject)
@@ -695,16 +679,20 @@ set allowed-interface-list=all
 
     function updateIdleStatus() {
       const status = document.getElementById('status');
+      if (!navigator.onLine) {
+        status.textContent = 'Offline. Everything runs locally in browser memory.';
+        return;
+      }
       if (activeVendor === 'fortigate') {
         if (wasmReady) {
-          status.textContent = 'Go WASM engine ready in memory. You can turn off Wi-Fi before picking a file.';
+          status.textContent = 'Ready in browser memory. Disconnect Wi-Fi before picking a file to verify.';
         } else if (wasmError) {
           status.textContent = wasmError;
         } else {
           status.textContent = 'Loading WebAssembly engine…';
         }
       } else {
-        status.textContent = VENDORS[activeVendor].label + ' offline analyzer ready in memory. Zero external requests.';
+        status.textContent = 'Ready in browser memory. Disconnect Wi-Fi before picking a file to verify.';
       }
     }
 
@@ -1321,7 +1309,7 @@ set allowed-interface-list=all
               '<span class="fid">' + esc(f.id || f.rule || '') + '</span>' +
               '<span class="ftitle">' + esc(f.title || '') + '</span>' +
             '</div>' +
-            (where || f.detail ? '<div class="fmeta">' + esc([where, f.detail].filter(Boolean).join(' — ')) + '</div>' : '') +
+            (where || f.detail ? '<div class="fmeta">' + esc([where, f.detail].filter(Boolean).join(': ')) + '</div>' : '') +
             (f.recommendation ? '<div class="frec"><strong>Fix:</strong> ' + esc(f.recommendation) + '</div>' : '') +
           '</div>';
         }).join('');
@@ -1331,7 +1319,7 @@ set allowed-interface-list=all
       const dl = document.getElementById('download-scorecard');
       dl.setAttribute('href', 'data:text/markdown;charset=utf-8,' + encodeURIComponent(md));
       dl.setAttribute('download', 'besfort-' + activeVendor + '-scorecard.md');
-      status.textContent = 'Done — analyzed strictly in browser memory (zero bytes uploaded).';
+      status.textContent = 'Done. Analyzed strictly in browser memory (zero bytes uploaded).';
     }
 
     function sanitizeText(s) {
@@ -1345,14 +1333,14 @@ set allowed-interface-list=all
       const c = report.counts || {};
       const byId = {};
       (report.findings || []).forEach(f => {
-        const key = (f.severity || 'info').toUpperCase() + ' | `' + (f.id || f.rule || '?') + '` — ' + sanitizeText(f.title || '');
+        const key = (f.severity || 'info').toUpperCase() + ' | `' + (f.id || f.rule || '?') + '`: ' + sanitizeText(f.title || '');
         byId[key] = (byId[key] || 0) + 1;
       });
       const rows = Object.entries(byId).map(([k, n]) => '- **' + k + '**' + (n > 1 ? ' (×' + n + ')' : ''));
       return [
-        '# Besfort Offline Scorecard — ' + report.vendor,
+        '# Besfort Offline Scorecard: ' + report.vendor,
         '',
-        '> Redacted locally in browser memory — no IPs, hostnames, emails, UUIDs, secrets, or raw rule text included.',
+        '> Redacted locally in browser memory. No IPs, hostnames, emails, UUIDs, secrets, or raw rule text included.',
         '',
         '- **Engine:** ' + report.engineShort,
         '- **Findings:** ' + (report.findings || []).length + ' total (`' + (c.high || 0) + '` high, `' + (c.medium || 0) + '` medium, `' + ((c.low || 0) + (c.info || 0)) + '` low/info)',
@@ -1361,8 +1349,8 @@ set allowed-interface-list=all
         '## Summary by Check',
         ...(rows.length ? rows : ['- No issues flagged.']),
         '',
-        'Baseline automated check — not a penetration test or full audit. Independent tool; not affiliated with or endorsed by Fortinet, Inc., Deciso, Microsoft, Veeam, or MikroTik. Fortinet®, FortiGate®, and FortiOS® are registered trademarks of Fortinet, Inc.',
-        'Checked 100% locally in browser — https://check.besfort.ai'
+        'Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.',
+        'Checked 100% locally in browser: https://check.besfort.ai'
       ].join('\n');
     }
 
@@ -1426,7 +1414,7 @@ set allowed-interface-list=all
         document.getElementById('download-scorecard').setAttribute('href', '#');
         lastReport = null;
         fDiv.innerHTML = '<div class="error-box">File exceeds the 25 MB client-side safety limit (' + (f.size / (1024 * 1024)).toFixed(1) + ' MB). Export a smaller text configuration file.</div>';
-        document.getElementById('status').textContent = 'Check stopped — file too large.';
+        document.getElementById('status').textContent = 'Check stopped: file too large.';
         return;
       }
       f.text().then(t => runCheck(f.name, t));
