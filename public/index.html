@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <title>Besfort Check — Offline Diagnostic Suite</title>
+  <style>
+    @font-face {
+      font-family: "Inter Display";
+      src: url("./fonts/inter-display-latin-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Inter";
+      src: url("./fonts/inter-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "JetBrains Mono";
+      src: url("./fonts/jetbrains-mono-latin.woff2") format("woff2");
+      font-weight: 100 800;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: light dark;
+      --color-ink: #0a0a0a;
+      --color-paper: #f2f2ee;
+      --color-line: #dcdcd4;
+      --color-mute: #4a4a45;
+      --color-lime: #c6f432;
+      --color-lime-hover: #b5e31f;
+      --color-lime-line: #5f7a00;
+      --on-color: #0a0a0a;
+      --page: #fff;
+      --raised: #fff;
+      --bad: #fbeae8;
+      --bad-line: #efc4bf;
+      --bad-ink: #c4281c;
+      --warn: #fdf0d9;
+      --warn-line: #f3d6a0;
+      --warn-ink: #8a5200;
+      --ok: #15803d;
+      --ok-bg: #e7f6ec;
+      --info-bg: #eef2ff;
+      --info-ink: #1d4ed8;
+      --panel: #c6f432;
+      --panel-ink: #0a0a0a;
+      --panel-mute: #25261e;
+      --figure: #0a0a0a;
+      --main-button: #0a0a0a;
+      --main-button-hover: #2a2a27;
+      --main-button-text: #fff;
+      --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-display: "Inter Display", Inter, system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --round: 16px;
+    }
+
+    @supports (color: light-dark(#fff, #000)) {
+      :root {
+        --color-ink: light-dark(#0a0a0a, #f2f2ee);
+        --color-paper: light-dark(#f2f2ee, #1a1a18);
+        --color-line: light-dark(#dcdcd4, #353531);
+        --color-mute: light-dark(#4a4a45, #b9b9b0);
+        --color-lime-line: light-dark(#5f7a00, #c6f432);
+        --page: light-dark(#fff, #0a0a0a);
+        --raised: light-dark(#fff, #2d2d2a);
+        --bad: light-dark(#fbeae8, #3a1c19);
+        --bad-line: light-dark(#efc4bf, #6b2f29);
+        --bad-ink: light-dark(#c4281c, #ff9a90);
+        --warn: light-dark(#fdf0d9, #362812);
+        --warn-line: light-dark(#f3d6a0, #67501f);
+        --warn-ink: light-dark(#8a5200, #f8c871);
+        --ok: light-dark(#15803d, #4ade80);
+        --ok-bg: light-dark(#e7f6ec, #142a1b);
+        --info-bg: light-dark(#eef2ff, #1b2238);
+        --info-ink: light-dark(#1d4ed8, #93c5fd);
+        --panel: light-dark(#c6f432, #161615);
+        --panel-ink: light-dark(#0a0a0a, #f2f2ee);
+        --panel-mute: light-dark(#25261e, #b9b9b0);
+        --figure: light-dark(#0a0a0a, #c6f432);
+        --main-button: light-dark(#0a0a0a, #c6f432);
+        --main-button-hover: light-dark(#2a2a27, #b5e31f);
+        --main-button-text: light-dark(#fff, #0a0a0a);
+      }
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; padding: 16px 20px 64px; }
+    header.site {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px;
+      padding: 12px 0 22px;
+    }
+    .logo { display: inline-flex; align-items: center; margin-right: auto; line-height: 0; text-decoration: none; }
+    .logo svg { height: 32px; width: auto; display: block; }
+    .logo svg path[fill="#0A0A0A"] { fill: var(--color-ink); }
+    nav.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 0.9375rem; }
+    nav.site-nav a { color: var(--color-ink); text-decoration: none; font-weight: 500; padding-block: 8px; }
+    nav.site-nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .header-status { display: flex; align-items: center; }
+    .theme {
+      display: flex; width: max-content; margin: 0; padding: 3px; border: 0;
+      border-radius: 10px; background: var(--color-paper); font-size: 12px; font-weight: 500;
+    }
+    .theme label { position: relative; cursor: pointer; }
+    .theme input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+    .theme span {
+      display: grid; place-items: center; min-height: 28px; padding: 0 10px;
+      border-radius: 7px; color: var(--color-mute); transition: background .15s;
+    }
+    .theme label:hover span { color: var(--color-ink); }
+    .theme :checked + span { background: var(--raised); color: var(--color-ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .theme :focus-visible + span { outline: 2px solid var(--color-lime-line); outline-offset: 1px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12px; font-weight: 600; padding: 6px 12px;
+      border-radius: 999px; border: 1px solid var(--color-line); background: var(--raised); color: var(--color-ink);
+    }
+    .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-mute); }
+    .badge.offline { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+    .badge.offline .dot { background: var(--ok); }
+    .badge.wasm { background: var(--color-lime); color: var(--on-color); border-color: transparent; }
+    .badge.preview { background: var(--color-paper); color: var(--color-mute); border-color: var(--color-line); }
+
+    .hero {
+      padding: clamp(24px, 4vw, 40px); border-radius: 24px;
+      background:
+        radial-gradient(circle, color-mix(in srgb, var(--figure) 14%, transparent) 1.2px, transparent 1.3px) 0 0 / 18px 18px,
+        var(--panel);
+      color: var(--panel-ink);
+      border: 1px solid light-dark(rgba(10,10,10,.08), #2d2d2a);
+    }
+    h1 {
+      font-family: var(--font-display); font-weight: 600;
+      margin: 0 0 10px; font-size: clamp(28px, 5vw, 48px); line-height: 1.03; letter-spacing: -.035em;
+    }
+    .sub { margin: 0; color: var(--panel-mute); font-size: 15px; max-width: 64ch; }
+
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-top: 24px; padding: 5px;
+      background: light-dark(rgba(255,255,255,.55), #222220);
+      border: 1px solid light-dark(rgba(10,10,10,.1), #353531);
+      border-radius: 12px;
+    }
+    .tab {
+      flex: 1 1 140px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font: 600 13px/1.2 var(--font-sans); padding: 9px 12px; border-radius: 8px;
+      border: 1px solid transparent; background: transparent; color: var(--panel-mute);
+      cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+      white-space: nowrap;
+    }
+    .tab:hover { color: var(--panel-ink); background: light-dark(rgba(255,255,255,.45), #2d2d2a); }
+    .tab[aria-selected="true"] {
+      background: var(--raised); color: var(--color-ink);
+      border-color: var(--color-line);
+      box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    }
+    .tab:focus-visible, button:focus-visible, .drop:focus-visible, .btn-link:focus-visible {
+      outline: 3px solid var(--color-lime-line); outline-offset: 2px;
+    }
+    .tab-ext { font: 500 11px var(--font-mono); opacity: .75; }
+
+    .panel-meta {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 18px;
+    }
+    .panel-desc { font-size: 13px; color: var(--panel-mute); margin: 0; max-width: 65ch; }
+
+    .drop {
+      margin-top: 14px; border: 1.5px dashed light-dark(rgba(10,10,10,.28), #4a4a45); border-radius: var(--round);
+      background: var(--raised); color: var(--color-ink); padding: 30px 20px; text-align: center;
+      transition: border-color .15s, background .15s; cursor: pointer;
+    }
+    .drop.over { border-color: var(--color-lime-line); background: var(--color-paper); }
+    .drop strong { display: block; font-size: 16px; margin-bottom: 4px; font-weight: 600; }
+    .drop small { color: var(--color-mute); font-size: 13px; display: block; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+    button, .btn-link {
+      font: 600 13px/1 var(--font-sans); padding: 11px 18px; border-radius: 10px;
+      border: 1px solid var(--color-line); background: var(--raised); color: var(--color-ink);
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      transition: background .15s, border-color .15s;
+    }
+    button:hover, .btn-link:hover { background: var(--color-paper); }
+    button.primary { background: var(--main-button); color: var(--main-button-text); border-color: transparent; }
+    button.primary:hover { background: var(--main-button-hover); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    #status { margin-top: 12px; font-size: 12px; font-family: var(--font-mono); color: var(--panel-mute); text-align: center; min-height: 18px; }
+
+    #results { margin-top: 28px; display: none; }
+    .summary {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat { background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 12px; padding: 14px 16px; }
+    .stat .k { font-size: 12px; color: var(--color-mute); font-weight: 500; }
+    .stat .v { font-size: 24px; font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; margin-top: 4px; }
+    .stat .v.small { font-size: 14px; font-family: var(--font-sans); line-height: 1.3; margin-top: 8px; }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .finding {
+      background: var(--raised); border: 1px solid var(--color-line); border-radius: 12px;
+      padding: 14px 16px; margin-bottom: 10px;
+    }
+    .finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sev {
+      font: 700 11px/1 var(--font-mono); text-transform: uppercase; padding: 4px 8px; border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .sev.high { background: var(--bad); color: var(--bad-ink); border-color: var(--bad-line); }
+    .sev.medium { background: var(--warn); color: var(--warn-ink); border-color: var(--warn-line); }
+    .sev.low, .sev.info { background: var(--info-bg); color: var(--info-ink); }
+    .fid { font: 600 12px var(--font-mono); color: var(--color-mute); }
+    .ftitle { font-weight: 600; font-size: 14px; }
+    .fmeta { margin-top: 6px; font-size: 13px; color: var(--color-mute); }
+    .frec { margin-top: 8px; font-size: 13px; padding: 9px 12px; border-radius: 8px; background: var(--color-paper); }
+    .error-box { background: var(--bad); color: var(--bad-ink); border: 1px solid var(--bad-line); padding: 12px 14px; border-radius: 12px; font-size: 13px; font-family: var(--font-mono); }
+
+    footer.site {
+      margin-top: 48px; border-top: 1px solid var(--color-line);
+      padding: 24px 0 32px; font-size: 0.875rem; color: var(--color-mute);
+    }
+    footer.site .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; }
+    footer.site nav { display: flex; flex-wrap: wrap; gap: 4px 24px; font-size: 0.875rem; }
+    footer.site nav a { padding-block: 8px; color: inherit; font-weight: 400; text-decoration: none; }
+    footer.site nav a:hover { color: var(--color-ink); text-decoration: underline; text-underline-offset: 4px; }
+    footer.site p { margin: 12px 0 0; font-size: 0.8125rem; max-width: 78ch; }
+    code { font-family: var(--font-mono); font-size: 12px; }
+    @media (max-width: 600px) {
+      .hero { border-radius: 18px; }
+      .tab { flex: 1 1 calc(50% - 6px); }
+    }
+  </style>
+  <script>
+    try {
+      var saved = localStorage.getItem('theme');
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site">
+      <a class="logo" href="https://besfort.ai" aria-label="Besfort home">
+        <svg role="img" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 243 64" width="243" height="64"><rect width="64" height="64" rx="12" fill="#C6F432"/><path d="M14 18H40V33" fill="none" stroke="#0A0A0A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M50 46H24V31" fill="none" stroke="#0A0A0A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M100.03999999999999 46.792Q97.07 46.792 94.83699999999999 45.549Q92.604 44.306 91.3335 41.9135Q90.063 39.521 89.964 36.089H90.77799999999999V46.0H85.19V13.880000000000003H92.252V30.193L90.55799999999999 32.316Q90.701 28.686 91.966 26.200000000000003Q93.231 23.714000000000002 95.41999999999999 22.449Q97.609 21.184 100.425 21.184Q102.9 21.184 104.902 22.097Q106.904 23.01 108.3175 24.660000000000004Q109.731 26.310000000000002 110.49 28.5375Q111.249 30.765 111.249 33.405V34.395Q111.249 37.035 110.4845 39.284499999999994Q109.72 41.534 108.246 43.227999999999994Q106.77199999999999 44.922 104.704 45.857Q102.636 46.792 100.03999999999999 46.792ZM98.203 40.918Q99.985 40.918 101.33250000000001 40.0215Q102.68 39.125 103.43350000000001 37.5355Q104.187 35.946 104.187 33.9Q104.187 31.821 103.428 30.286500000000004Q102.669 28.752000000000002 101.338 27.905Q100.007 27.058 98.203 27.058Q96.586 27.058 95.1945 27.7895Q93.803 28.521 92.9395 29.9235Q92.076 31.326 92.076 33.306V34.934Q92.076 36.826 92.978 38.1625Q93.88 39.499 95.288 40.2085Q96.696 40.918 98.203 40.918Z M125.366 46.858Q122.286 46.858 119.94300000000001 45.802Q117.60000000000001 44.746 116.02700000000002 42.9585Q114.45400000000001 41.171 113.64000000000001 38.949Q112.82600000000001 36.727000000000004 112.82600000000001 34.384V33.526Q112.82600000000001 31.106 113.64000000000001 28.8675Q114.45400000000001 26.629 116.01050000000001 24.8745Q117.56700000000001 23.12 119.8605 22.086000000000002Q122.15400000000001 21.052000000000003 125.102 21.052000000000003Q128.996 21.052000000000003 131.6635 22.7845Q134.33100000000002 24.517000000000003 135.72250000000003 27.3275Q137.114 30.138 137.114 33.416V35.803H115.796V31.777H132.87900000000002L130.558 33.658Q130.558 31.48 129.9475 29.951Q129.337 28.422 128.1325 27.608Q126.928 26.794 125.102 26.794Q123.287 26.794 122.0 27.6245Q120.71300000000001 28.455000000000002 120.04750000000001 30.055500000000002Q119.382 31.656 119.382 33.988Q119.382 36.133 120.0145 37.739000000000004Q120.647 39.345 121.96700000000001 40.2305Q123.287 41.116 125.366 41.116Q127.313 41.116 128.556 40.379000000000005Q129.799 39.642 130.217 38.509H136.685Q136.168 40.962 134.6335 42.854Q133.099 44.746 130.7505 45.802Q128.40200000000002 46.858 125.366 46.858Z M149.13 46.77Q144.01500000000001 46.77 141.1055 44.6415Q138.196 42.513 138.00900000000001 38.685H144.279Q144.43300000000002 39.851 145.6485 40.7475Q146.864 41.644 149.262 41.644Q151.121 41.644 152.3365 41.016999999999996Q153.55200000000002 40.39 153.55200000000002 39.191Q153.55200000000002 38.135 152.61700000000002 37.486000000000004Q151.68200000000002 36.837 149.317 36.606L147.425 36.408Q143.091 35.957 140.913 33.9935Q138.735 32.03 138.735 28.939Q138.735 26.365000000000002 140.01100000000002 24.660000000000004Q141.287 22.955000000000002 143.54200000000003 22.0805Q145.79700000000003 21.206000000000003 148.70100000000002 21.206000000000003Q153.354 21.206000000000003 156.214 23.246500000000005Q159.074 25.287000000000003 159.228 29.159000000000002H152.958Q152.815 27.982 151.7425 27.157Q150.67000000000002 26.332 148.63500000000002 26.332Q146.996 26.332 146.0335 26.948Q145.071 27.564 145.071 28.609Q145.071 29.632 145.907 30.160000000000004Q146.74300000000002 30.688000000000002 148.613 30.908L150.505 31.106Q154.949 31.568 157.4185 33.559Q159.888 35.55 159.888 38.861000000000004Q159.888 41.292 158.568 43.0685Q157.24800000000002 44.845 154.83350000000002 45.807500000000005Q152.419 46.77 149.13 46.77Z M163.192 46.0V21.679000000000002Q163.192 17.499000000000002 165.55700000000002 15.469500000000004Q167.922 13.440000000000005 172.553 13.440000000000005H175.62199999999999V18.742H172.245Q171.046 18.742 170.397 19.396500000000003Q169.748 20.051000000000002 169.748 21.239V46.0ZM160.332 27.52V22.372H175.996V27.52Z M189.431 46.858Q186.252 46.858 183.788 45.867999999999995Q181.324 44.878 179.61900000000003 43.1565Q177.91400000000002 41.435 177.034 39.213Q176.154 36.991 176.154 34.516V33.526Q176.154 30.985 177.0725 28.7245Q177.991 26.464000000000002 179.71800000000002 24.7425Q181.445 23.021 183.909 22.036500000000004Q186.37300000000002 21.052000000000003 189.431 21.052000000000003Q192.522 21.052000000000003 194.96949999999998 22.036500000000004Q197.417 23.021 199.144 24.7425Q200.871 26.464000000000002 201.7895 28.7245Q202.708 30.985 202.708 33.526V34.516Q202.708 36.991 201.828 39.213Q200.948 41.435 199.243 43.1565Q197.538 44.878 195.074 45.867999999999995Q192.61 46.858 189.431 46.858ZM189.431 40.896Q191.477 40.896 192.852 40.0105Q194.227 39.125 194.93650000000002 37.557500000000005Q195.64600000000002 35.99 195.64600000000002 34.021Q195.64600000000002 31.975 194.9145 30.4075Q194.183 28.84 192.79149999999998 27.927Q191.4 27.014 189.431 27.014Q187.473 27.014 186.07600000000002 27.927Q184.679 28.84 183.9475 30.4075Q183.216 31.975 183.216 34.021Q183.216 35.99 183.9255 37.557500000000005Q184.63500000000002 39.125 186.0265 40.0105Q187.418 40.896 189.431 40.896Z M205.814 46.0V21.91H211.402V32.25H211.292Q211.292 27.135 213.459 24.3575Q215.626 21.580000000000002 219.762 21.580000000000002H220.68599999999998V27.674H218.926Q216.033 27.674 214.4545 29.2305Q212.876 30.787 212.876 33.713V46.0Z M233.505 46.33Q229.87499999999997 46.33 227.63099999999997 45.417Q225.38699999999997 44.504 224.33649999999997 42.3645Q223.28599999999997 40.225 223.28599999999997 36.573L223.319 15.376000000000001H229.87499999999997L229.84199999999998 36.870000000000005Q229.84199999999998 38.564 230.74399999999997 39.466Q231.646 40.368 233.33999999999997 40.368H236.88199999999998V46.33ZM219.634 27.058V21.91H236.88199999999998V27.058Z" fill="#0A0A0A"/></svg>
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="https://besfort.ai">Besfort</a>
+        <a href="https://tokenmeter.besfort.ai">TokenMeter</a>
+        <a href="https://github.com/besfort-ai">GitHub</a>
+      </nav>
+      <div class="header-status">
+        <div id="net-badge" class="badge" role="status" aria-live="polite">
+          <span class="dot"></span>
+          <span id="net-label">Checking network…</span>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero">
+      <h1>Turn off your Wi-Fi.<br />Then check your IT exports.</h1>
+      <p class="sub">
+        Supports FortiGate® firewalls, OPNsense, Microsoft Entra CA, Veeam, and MikroTik exports. Zero passwords. Zero AI. Zero bytes uploaded.
+      </p>
+
+      <div class="tabs" role="tablist" aria-label="Choose a vendor config format">
+        <button class="tab" role="tab" id="tab-fortigate" aria-selected="true" aria-controls="panel-checker" data-vendor="fortigate">
+          FortiGate <span class="tab-ext">.conf</span>
+        </button>
+        <button class="tab" role="tab" id="tab-opnsense" aria-selected="false" aria-controls="panel-checker" data-vendor="opnsense" tabindex="-1">
+          OPNsense <span class="tab-ext">.xml</span>
+        </button>
+        <button class="tab" role="tab" id="tab-entra" aria-selected="false" aria-controls="panel-checker" data-vendor="entra" tabindex="-1">
+          Entra CA <span class="tab-ext">.json</span>
+        </button>
+        <button class="tab" role="tab" id="tab-veeam" aria-selected="false" aria-controls="panel-checker" data-vendor="veeam" tabindex="-1">
+          Veeam <span class="tab-ext">.json</span>
+        </button>
+        <button class="tab" role="tab" id="tab-mikrotik" aria-selected="false" aria-controls="panel-checker" data-vendor="mikrotik" tabindex="-1">
+          MikroTik <span class="tab-ext">.rsc</span>
+        </button>
+      </div>
+
+      <div id="panel-checker" role="tabpanel" aria-labelledby="tab-fortigate">
+        <div class="panel-meta">
+          <p class="panel-desc" id="panel-desc"></p>
+          <span class="badge" id="engine-badge"></span>
+        </div>
+
+        <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop a configuration export or click to choose one">
+          <strong id="drop-title">Drop a FortiGate <code>.conf</code> backup here</strong>
+          <small id="drop-hint">Parsed strictly in browser memory. Refreshing the tab wipes everything.</small>
+          <input id="file" type="file" accept=".conf,.cfg,.txt" hidden />
+          <div class="actions">
+            <button type="button" class="primary" id="pick-btn">Choose export file</button>
+            <button type="button" id="sample-btn">Load realistic sample</button>
+          </div>
+        </div>
+        <div id="status">Loading WebAssembly engine…</div>
+      </div>
+    </section>
+
+    <section id="results" aria-live="polite">
+      <div class="toolbar">
+        <div style="font-size:13px;color:var(--color-mute)" id="meta-line"></div>
+        <div class="toolbar-actions">
+          <button type="button" id="copy-scorecard">Copy redacted Markdown</button>
+          <a class="btn-link" id="download-scorecard" download="besfort-scorecard.md" href="#">Download .md</a>
+          <button type="button" id="reset-btn">Check another</button>
+        </div>
+      </div>
+      <div class="summary" id="summary"></div>
+      <div id="findings"></div>
+    </section>
+
+    <footer class="site">
+      <div class="end">
+        <nav aria-label="More">
+          <a href="https://besfort.ai/privacy">Privacy</a>
+          <a href="https://besfort.ai/security">Report a security problem</a>
+          <a href="https://besfort.ai/devices">Devices</a>
+          <a href="https://github.com/besfort-ai">GitHub</a>
+          <a href="https://besfort.ai/links">Our profiles</a>
+          <a href="mailto:hello@besfort.ai">hello@besfort.ai</a>
+        </nav>
+        <fieldset class="theme" aria-label="Color theme">
+          <label><input type="radio" name="theme" value="auto" checked /><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+          <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+        </fieldset>
+      </div>
+      <p>Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.</p>
+    </footer>
+  </div>
+
+  <script src="./wasm_exec.js"></script>
+  <script>
+    const SAMPLES = {
+      fortigate: {
+        name: 'sample-fortigate-7.4.conf',
+        content: `#config-version=FGT60F-7.4.14-FW-build2731-240924:opmode=0:vdom=0:user=admin
+config system global
+    set hostname "fw-demo-hq"
+    set admin-sport 443
+end
+config system interface
+    edit "wan1"
+        set mode dhcp
+        set allowaccess ping https ssh http
+        set role wan
+    next
+    edit "lan"
+        set ip 192.168.10.1 255.255.255.0
+        set allowaccess ping https ssh
+        set role lan
+    next
+    edit "guest"
+        set ip 192.168.50.1 255.255.255.0
+        set allowaccess ping
+        set role lan
+    next
+end
+config firewall address
+    edit "all"
+    next
+    edit "srv-erp-rdp"
+        set subnet 192.168.10.25 255.255.255.255
+    next
+end
+config firewall service custom
+    edit "ALL"
+        set protocol IP
+    next
+    edit "RDP"
+        set tcp-portrange 3389
+    next
+end
+config firewall policy
+    edit 1
+        set name "temp-rdp-contractor"
+        set srcintf "wan1"
+        set dstintf "lan"
+        set srcaddr "all"
+        set dstaddr "srv-erp-rdp"
+        set action accept
+        set schedule "always"
+        set service "RDP"
+        set logtraffic disable
+        set comments "Temporary, until the year-end closing 2024"
+    next
+    edit 2
+        set name "guest-internet"
+        set srcintf "guest"
+        set dstintf "wan1"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+        set logtraffic disable
+    next
+    edit 3
+        set name "lan-to-wan-no-utm"
+        set srcintf "lan"
+        set dstintf "wan1"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+        set nat enable
+    next
+end
+`
+      },
+      opnsense: {
+        name: 'sample-opnsense-config.xml',
+        content: `<?xml version="1.0"?>
+<opnsense>
+  <system>
+    <hostname>fw-branch-demo</hostname>
+    <domain>example.internal</domain>
+    <webgui>
+      <protocol>http</protocol>
+      <port>80</port>
+      <interfaces>wan,lan</interfaces>
+    </webgui>
+    <ssh>
+      <enabled>enabled</enabled>
+      <permitrootlogin>1</permitrootlogin>
+      <passwordauth>1</passwordauth>
+    </ssh>
+  </system>
+  <interfaces>
+    <wan>
+      <enable>1</enable>
+      <if>igb0</if>
+      <ipaddr>dhcp</ipaddr>
+    </wan>
+    <lan>
+      <enable>1</enable>
+      <if>igb1</if>
+      <ipaddr>192.168.20.1</ipaddr>
+      <subnet>24</subnet>
+    </lan>
+  </interfaces>
+  <filter>
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <source><any/></source>
+      <destination><any/></destination>
+      <descr>Temp migration rule - remove later</descr>
+    </rule>
+    <rule>
+      <type>pass</type>
+      <interface>wan</interface>
+      <protocol>tcp</protocol>
+      <source><any/></source>
+      <destination><port>443</port></destination>
+      <descr>Allow WAN WebGUI</descr>
+    </rule>
+    <rule>
+      <type>pass</type>
+      <interface>lan</interface>
+      <source><network>lan</network></source>
+      <destination><any/></destination>
+      <descr>Default LAN to any</descr>
+    </rule>
+  </filter>
+  <OPNsense>
+    <unboundplus>
+      <general>
+        <enabled>1</enabled>
+        <dnssec>0</dnssec>
+      </general>
+    </unboundplus>
+  </OPNsense>
+</opnsense>`
+      },
+      entra: {
+        name: 'sample-entra-ca-policies.json',
+        content: JSON.stringify({
+          value: [
+            {
+              id: '11111111-1111-1111-1111-111111111111',
+              displayName: 'Require MFA for Global Admins',
+              state: 'enabledForReportingButNotEnforced',
+              conditions: {
+                users: {
+                  includeRoles: ['62e90394-69f5-4237-9190-012177145e10'],
+                  excludeUsers: ['22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333'],
+                  excludeGroups: ['44444444-4444-4444-4444-444444444444']
+                },
+                applications: { includeApplications: ['All'] },
+                clientAppTypes: ['browser', 'mobileAppsAndDesktopClients']
+              },
+              grantControls: {
+                operator: 'OR',
+                builtInControls: ['mfa']
+              }
+            },
+            {
+              id: '55555555-5555-5555-5555-555555555555',
+              displayName: 'Block Legacy Auth (Pilot)',
+              state: 'disabled',
+              conditions: {
+                users: { includeUsers: ['All'], excludeGroups: [] },
+                applications: { includeApplications: ['All'] },
+                clientAppTypes: ['exchangeActiveSync', 'other']
+              },
+              grantControls: {
+                operator: 'OR',
+                builtInControls: ['block']
+              }
+            }
+          ]
+        }, null, 2)
+      },
+      veeam: {
+        name: 'sample-veeam-survivability.json',
+        content: JSON.stringify({
+          vbrVersion: '12.2.0.334',
+          serverRole: 'Backup Server (Demo)',
+          security: {
+            mfaEnabled: false,
+            fourEyesEnabled: false,
+            configBackupEncrypted: false
+          },
+          repositories: [
+            {
+              name: 'Primary-SMB-NAS',
+              type: 'Smb',
+              immutable: false,
+              immutabilityDays: 0,
+              encryptionEnabled: false
+            },
+            {
+              name: 'Linux-Hardened-01',
+              type: 'Hardened',
+              immutable: true,
+              immutabilityDays: 7,
+              encryptionEnabled: true
+            }
+          ],
+          jobs: [
+            { name: 'Daily-VMs-HQ', type: 'Backup', encrypted: false, offsite: false },
+            { name: 'SQL-Prod', type: 'Backup', encrypted: true, offsite: false }
+          ]
+        }, null, 2)
+      },
+      mikrotik: {
+        name: 'sample-mikrotik-export.rsc',
+        content: `# 2026-12-30 by RouterOS 7.16.2
+/interface list
+add name=WAN
+add name=LAN
+/interface list member
+add interface=ether1 list=WAN
+add interface=bridge list=LAN
+/ip service
+set telnet disabled=no port=23
+set ftp disabled=no port=21
+set www disabled=no port=80
+set api disabled=no port=8728
+set ssh disabled=no port=22
+set winbox disabled=no port=8291
+/ip dns
+set allow-remote-requests=yes servers=1.1.1.1,9.9.9.9
+/ip firewall filter
+add action=accept chain=input comment="defconf: accept established,related" connection-state=established,related
+add action=accept chain=input comment="temp winbox from anywhere" dst-port=8291 protocol=tcp in-interface-list=WAN
+add action=accept chain=input comment="temp ssh from anywhere" dst-port=22 protocol=tcp in-interface-list=WAN
+/tool mac-server
+set allowed-interface-list=all
+/tool mac-server mac-winbox
+set allowed-interface-list=all
+`
+      }
+    };
+
+    const VENDORS = {
+      fortigate: {
+        label: 'FortiGate',
+        ext: '.conf,.cfg,.txt',
+        desc: 'Checks FortiGate backup configs using Besfort’s open-source Go Relay engine compiled to WebAssembly.',
+        dropTitle: 'Drop a FortiGate <code>.conf</code> backup here',
+        dropHint: 'Analyzed by the real Go WASM engine in browser memory. Refreshing wipes everything.',
+        engineLabel: 'Engine: Besfort Relay Go WASM',
+        engineClass: 'wasm',
+        engineShort: 'Go WASM',
+        cli: 'besfort review --backup backup.conf'
+      },
+      opnsense: {
+        label: 'OPNsense',
+        ext: '.xml,.txt',
+        desc: 'Checks OPNsense config.xml exports for WAN WebGUI exposure, SSH settings, bogons, permissive rules, DNSSEC, and backups.',
+        dropTitle: 'Drop an OPNsense <code>config.xml</code> export here',
+        dropHint: 'Parsed locally with browser DOMParser — zero bytes leave this device.',
+        engineLabel: 'Preview engine: client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline XML',
+        cli: 'besfort-check (OPNsense preview)'
+      },
+      entra: {
+        label: 'Entra CA',
+        ext: '.json',
+        desc: 'Checks Microsoft Graph Conditional Access policy JSON exports for admin MFA gaps, legacy auth, device-code flow, report-only policies, and bypasses.',
+        dropTitle: 'Drop an Entra Conditional Access <code>.json</code> export here',
+        dropHint: 'Accepts Graph /identity/conditionalAccess/policies JSON ({ "value": [...] } or array).',
+        engineLabel: 'Preview engine: client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline JSON',
+        cli: 'besfort-check (Entra CA preview)'
+      },
+      veeam: {
+        label: 'Veeam',
+        ext: '.json',
+        desc: 'Checks Veeam Backup & Replication survivability JSON exports for immutability, retention length, encryption, MFA/Four-Eyes, and offsite copies.',
+        dropTitle: 'Drop a Veeam survivability <code>.json</code> export here',
+        dropHint: 'Evaluates ransomware resilience locally in browser memory.',
+        engineLabel: 'Preview engine: client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline JSON',
+        cli: 'besfort-check (Veeam preview)'
+      },
+      mikrotik: {
+        label: 'MikroTik',
+        ext: '.rsc,.txt',
+        desc: 'Checks RouterOS /export (.rsc) files for insecure services, WAN Winbox/SSH exposure, missing input drop rules, open DNS resolvers, and MAC-server scope.',
+        dropTitle: 'Drop a MikroTik <code>/export</code> (<code>.rsc</code>) file here',
+        dropHint: 'Parsed locally as plain text — zero bytes leave this device.',
+        engineLabel: 'Preview engine: client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline RSC',
+        cli: 'besfort-check (MikroTik preview)'
+      }
+    };
+
+    const MAX_FILE_BYTES = 25 * 1024 * 1024;
+    let activeVendor = 'fortigate';
+    let wasmReady = false;
+    let wasmError = '';
+    let lastReport = null;
+
+    function updateNet() {
+      const badge = document.getElementById('net-badge');
+      const label = document.getElementById('net-label');
+      if (navigator.onLine) {
+        badge.classList.remove('offline');
+        label.textContent = 'Zero uploads — disconnect Wi-Fi to verify';
+      } else {
+        badge.classList.add('offline');
+        label.textContent = 'Network: Offline — 100% local';
+      }
+    }
+    window.addEventListener('online', updateNet);
+    window.addEventListener('offline', updateNet);
+    updateNet();
+
+    const go = new Go();
+    WebAssembly.instantiateStreaming(fetch('./besfort-check.wasm'), go.importObject)
+      .then((res) => {
+        go.run(res.instance);
+        wasmReady = typeof window.besfortCheckBackup === 'function';
+        if (!wasmReady) wasmError = 'WASM loaded, but entrypoint was missing.';
+        updateIdleStatus();
+      })
+      .catch((err) => {
+        wasmError = 'Could not load besfort-check.wasm: ' + err.message;
+        updateIdleStatus();
+      });
+
+    function updateIdleStatus() {
+      const status = document.getElementById('status');
+      if (activeVendor === 'fortigate') {
+        if (wasmReady) {
+          status.textContent = 'Go WASM engine ready in memory. You can turn off Wi-Fi before picking a file.';
+        } else if (wasmError) {
+          status.textContent = wasmError;
+        } else {
+          status.textContent = 'Loading WebAssembly engine…';
+        }
+      } else {
+        status.textContent = VENDORS[activeVendor].label + ' offline analyzer ready in memory. Zero external requests.';
+      }
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function buildCounts(findings) {
+      const counts = { high: 0, medium: 0, low: 0, info: 0 };
+      findings.forEach(f => {
+        const s = (f.severity || 'info').toLowerCase();
+        if (s === 'high') counts.high++;
+        else if (s === 'medium') counts.medium++;
+        else if (s === 'low') counts.low++;
+        else counts.info++;
+      });
+      return counts;
+    }
+
+    // --- OPNsense XML Analyzer (100% offline DOMParser) ---
+    function analyzeOPNsense(xmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xmlText, 'application/xml');
+      if (doc.querySelector('parsererror')) {
+        return { error: 'Invalid XML: could not parse OPNsense config.xml.' };
+      }
+      const root = doc.querySelector('opnsense') || doc.querySelector('pfsense');
+      if (!root) {
+        return { error: 'Unrecognized XML structure: expected <opnsense> root element.' };
+      }
+      const textOf = (sel) => (root.querySelector(sel)?.textContent || '').trim();
+      const findings = [];
+
+      // 1. WAN WebGUI exposure & HTTP protocol
+      const webProto = textOf('system > webgui > protocol').toLowerCase();
+      const webIfs = textOf('system > webgui > interfaces').toLowerCase();
+      if (webProto === 'http') {
+        findings.push({
+          severity: 'high',
+          id: 'OPN-001',
+          title: 'WebGUI uses unencrypted HTTP',
+          detail: 'Management interface is configured for plaintext HTTP instead of HTTPS.',
+          recommendation: 'Switch System → Settings → Administration → Protocol to HTTPS.'
+        });
+      }
+      const filterRules = Array.from(root.querySelectorAll('filter > rule'));
+      const wanGuiRule = filterRules.some(r => {
+        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
+        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
+        const dstPort = (r.querySelector('destination > port')?.textContent || '');
+        const webPort = textOf('system > webgui > port') || (webProto === 'http' ? '80' : '443');
+        return type === 'pass' && iface.includes('wan') && (dstPort === webPort || dstPort === '443' || dstPort === '8443');
+      });
+      if (webIfs.includes('wan') || wanGuiRule) {
+        findings.push({
+          severity: 'high',
+          id: 'OPN-002',
+          title: 'WebGUI exposed on WAN interface',
+          detail: 'Firewall rules or interface bindings allow reaching the management UI from WAN.',
+          recommendation: 'Restrict WebGUI to LAN/VPN management interfaces and remove WAN pass rules targeting the GUI port.'
+        });
+      }
+
+      // 2. SSH root/password login
+      const sshEnabled = textOf('system > ssh > enabled');
+      const permitRoot = textOf('system > ssh > permitrootlogin');
+      const passAuth = textOf('system > ssh > passwordauth');
+      if (sshEnabled && permitRoot === '1') {
+        findings.push({
+          severity: 'high',
+          id: 'OPN-003',
+          title: 'SSH root login is enabled',
+          detail: 'Direct root SSH access increases brute-force and lateral-movement risk.',
+          recommendation: 'Disable "Permit root user login" under System → Settings → Administration → Secure Shell.'
+        });
+      }
+      if (sshEnabled && passAuth === '1') {
+        findings.push({
+          severity: 'medium',
+          id: 'OPN-004',
+          title: 'SSH password authentication is enabled',
+          detail: 'SSH accepts passwords instead of enforcing key-only authentication.',
+          recommendation: 'Disable password login and require SSH public keys for admin accounts.'
+        });
+      }
+
+      // 3. WAN blockpriv / blockbogons
+      const wan = root.querySelector('interfaces > wan');
+      if (wan) {
+        if (!wan.querySelector('blockpriv')) {
+          findings.push({
+            severity: 'medium',
+            id: 'OPN-005',
+            title: 'WAN does not block private networks (RFC 1918)',
+            detail: 'Private source addresses (10/8, 172.16/12, 192.168/16) are not blocked on WAN.',
+            recommendation: 'Enable "Block private networks" on the WAN interface (unless behind an upstream private router).'
+          });
+        }
+        if (!wan.querySelector('blockbogons')) {
+          findings.push({
+            severity: 'medium',
+            id: 'OPN-006',
+            title: 'WAN does not block bogon networks',
+            detail: 'Unallocated or reserved source IP space is not dropped on WAN.',
+            recommendation: 'Enable "Block bogon networks" on the WAN interface.'
+          });
+        }
+      }
+
+      // 4. Overly permissive WAN any -> any pass rule
+      filterRules.forEach((r, idx) => {
+        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
+        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
+        const srcAny = !!r.querySelector('source > any');
+        const dstAny = !!r.querySelector('destination > any');
+        const disabled = !!r.querySelector('disabled');
+        if (!disabled && type === 'pass' && iface.includes('wan') && srcAny && dstAny) {
+          findings.push({
+            severity: 'high',
+            id: 'OPN-007',
+            title: 'WAN rule allows any → any traffic',
+            detail: 'Rule #' + (idx + 1) + ' on WAN passes traffic from any source to any destination.',
+            recommendation: 'Replace with least-privilege rules specifying exact source IPs, destination hosts, and ports.'
+          });
+        }
+      });
+
+      // 5. Unbound DNSSEC
+      const unboundEnabled = textOf('OPNsense > unboundplus > general > enabled') || textOf('unbound > enable');
+      const dnssec = textOf('OPNsense > unboundplus > general > dnssec') || textOf('unbound > dnssec');
+      if (unboundEnabled && dnssec !== '1') {
+        findings.push({
+          severity: 'low',
+          id: 'OPN-008',
+          title: 'Unbound DNSSEC validation is disabled',
+          detail: 'DNS answers are not cryptographically validated against spoofing.',
+          recommendation: 'Enable DNSSEC support under Services → Unbound DNS → General.'
+        });
+      }
+
+      // 6. Auto config backup
+      const hasBackup = !!(
+        root.querySelector('OPNsense > backup') ||
+        root.querySelector('system > backup') ||
+        root.querySelector('OPNsense > GitBackup') ||
+        root.querySelector('system > acb')
+      );
+      if (!hasBackup) {
+        findings.push({
+          severity: 'medium',
+          id: 'OPN-009',
+          title: 'No automatic config backup configured',
+          detail: 'No automated remote/encrypted backup plugin configuration was detected in config.xml.',
+          recommendation: 'Configure encrypted automatic backups (e.g., os-git-backup, S3, Nextcloud, or scheduled export).'
+        });
+      }
+
+      return {
+        vendor: 'OPNsense',
+        metaLine: filterRules.length + ' firewall rules reviewed · ' + findings.length + ' findings',
+        statLabel: 'Rules',
+        statValue: filterRules.length,
+        counts: buildCounts(findings),
+        findings
+      };
+    }
+
+    // --- Entra Conditional Access JSON Analyzer (100% offline) ---
+    function analyzeEntraCA(jsonText) {
+      let data;
+      try {
+        data = JSON.parse(jsonText);
+      } catch (e) {
+        return { error: 'Invalid JSON: ' + e.message };
+      }
+      const policies = Array.isArray(data) ? data : (Array.isArray(data?.value) ? data.value : null);
+      if (!policies) {
+        return { error: 'Expected a JSON array or Microsoft Graph object with a "value" array of Conditional Access policies.' };
+      }
+      const findings = [];
+      const ADMIN_ROLES = new Set([
+        '62e90394-69f5-4237-9190-012177145e10', // Global Administrator
+        '194ae4cb-b126-40b2-bd5b-6091b380977d', // Security Administrator
+        'e8611ab8-c189-46e8-94e1-60213ab1f814', // Privileged Role Administrator
+        '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3'  // Application Administrator
+      ]);
+
+      const enabled = policies.filter(p => (p.state || '').toLowerCase() === 'enabled');
+      const reportOnly = policies.filter(p => (p.state || '').toLowerCase() === 'enabledforreportingbutnotenforced');
+
+      const requiresMfa = (p) => {
+        const g = p.grantControls || {};
+        const controls = (g.builtInControls || []).map(x => String(x).toLowerCase());
+        return controls.includes('mfa') || !!g.authenticationStrength;
+      };
+
+      // 1. Admin MFA enforced
+      const hasEnforcedAdminMfa = enabled.some(p => {
+        if (!requiresMfa(p)) return false;
+        const users = p.conditions?.users || {};
+        const roles = users.includeRoles || [];
+        const incUsers = users.includeUsers || [];
+        return incUsers.includes('All') || roles.some(r => ADMIN_ROLES.has(String(r).toLowerCase()));
+      });
+      if (!hasEnforcedAdminMfa) {
+        findings.push({
+          severity: 'high',
+          id: 'ENTRA-001',
+          title: 'No enforced MFA policy covers Global/privileged admins',
+          detail: 'No enabled Conditional Access policy enforces MFA or authentication strength for privileged roles or All users.',
+          recommendation: 'Enable a dedicated Conditional Access policy requiring phishing-resistant MFA for all privileged admin roles.'
+        });
+      }
+
+      // 2. Legacy authentication blocked
+      const blocksLegacy = enabled.some(p => {
+        const apps = (p.conditions?.clientAppTypes || []).map(x => String(x).toLowerCase());
+        const controls = (p.grantControls?.builtInControls || []).map(x => String(x).toLowerCase());
+        const incAll = (p.conditions?.users?.includeUsers || []).includes('All');
+        return incAll && controls.includes('block') && apps.includes('exchangeactivesync') && apps.includes('other');
+      });
+      if (!blocksLegacy) {
+        findings.push({
+          severity: 'high',
+          id: 'ENTRA-002',
+          title: 'Legacy authentication is not blocked',
+          detail: 'No enabled policy blocks Exchange ActiveSync and other legacy clients for all users.',
+          recommendation: 'Add and enable a Block policy targeting clientAppTypes: exchangeActiveSync and other.'
+        });
+      }
+
+      // 3. Device-code flow blocked
+      const blocksDeviceCode = enabled.some(p => {
+        const flows = String(p.conditions?.authenticationFlows?.transferMethods || '').toLowerCase();
+        const controls = (p.grantControls?.builtInControls || []).map(x => String(x).toLowerCase());
+        return flows.includes('devicecodeflow') && controls.includes('block');
+      });
+      if (!blocksDeviceCode) {
+        findings.push({
+          severity: 'medium',
+          id: 'ENTRA-003',
+          title: 'Device-code authentication flow is not blocked',
+          detail: 'Device-code phishing attacks bypass standard browser protections when transferMethods are unrestricted.',
+          recommendation: 'Create an enabled Block policy targeting authenticationFlows.transferMethods = deviceCodeFlow.'
+        });
+      }
+
+      // 4. Report-only policies
+      if (reportOnly.length > 0) {
+        findings.push({
+          severity: 'medium',
+          id: 'ENTRA-004',
+          title: reportOnly.length + ' policy stuck in report-only mode',
+          detail: 'Report-only policies log evaluations but do not enforce protection against real sign-ins.',
+          recommendation: 'Review sign-in report-only logs and switch validated policies to "enabled".'
+        });
+      }
+
+      // 5. Broad exclusions
+      policies.forEach((p, idx) => {
+        const st = (p.state || '').toLowerCase();
+        if (st === 'disabled') return;
+        const users = p.conditions?.users || {};
+        const exUsers = (users.excludeUsers || []).length;
+        const exGroups = (users.excludeGroups || []).length;
+        const exRoles = (users.excludeRoles || []).length;
+        if (exUsers > 1 || exGroups > 0 || exRoles > 0) {
+          findings.push({
+            severity: 'medium',
+            id: 'ENTRA-005',
+            title: 'Broad exclusions detected on policy #' + (idx + 1),
+            detail: 'Policy excludes ' + exUsers + ' user(s), ' + exGroups + ' group(s), and ' + exRoles + ' role(s).',
+            recommendation: 'Keep exclusions limited strictly to monitored break-glass emergency accounts.'
+          });
+        }
+      });
+
+      // 6. Risk-based policies
+      const hasRiskPolicy = enabled.some(p => {
+        const ur = p.conditions?.userRiskLevels || [];
+        const sr = p.conditions?.signInRiskLevels || [];
+        return ur.length > 0 || sr.length > 0;
+      });
+      if (!hasRiskPolicy) {
+        findings.push({
+          severity: 'low',
+          id: 'ENTRA-006',
+          title: 'No risk-based Conditional Access policy found',
+          detail: 'No enabled policy evaluates userRiskLevels or signInRiskLevels (requires Entra ID P2).',
+          recommendation: 'If licensed for P2, enforce password change on high user risk and MFA on medium/high sign-in risk.'
+        });
+      }
+
+      return {
+        vendor: 'Entra Conditional Access',
+        metaLine: policies.length + ' policies reviewed (' + enabled.length + ' enabled) · ' + findings.length + ' findings',
+        statLabel: 'Policies',
+        statValue: policies.length,
+        counts: buildCounts(findings),
+        findings
+      };
+    }
+
+    // --- Veeam Survivability JSON Analyzer (100% offline) ---
+    function analyzeVeeam(jsonText) {
+      let data;
+      try {
+        data = JSON.parse(jsonText);
+      } catch (e) {
+        return { error: 'Invalid JSON: ' + e.message };
+      }
+      if (!data || typeof data !== 'object') {
+        return { error: 'Expected a JSON object describing Veeam repositories, jobs, and security settings.' };
+      }
+      const findings = [];
+      const repos = Array.isArray(data.repositories) ? data.repositories : [];
+      const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+      const sec = data.security || {};
+
+      // 1. Immutable / hardened repository
+      const immutableRepos = repos.filter(r => r.immutable === true || String(r.type || '').toLowerCase().includes('hardened'));
+      if (repos.length > 0 && immutableRepos.length === 0) {
+        findings.push({
+          severity: 'high',
+          id: 'VEEAM-001',
+          title: 'No immutable or hardened repository configured',
+          detail: 'None of the ' + repos.length + ' repositories enforce immutability against ransomware deletion.',
+          recommendation: 'Deploy a Linux Hardened Repository or Object Lock S3 repository with immutability enabled.'
+        });
+      }
+
+      // 2. Short immutability window (<14 days)
+      immutableRepos.forEach((r, idx) => {
+        const days = Number(r.immutabilityDays ?? r.retentionDays ?? 0);
+        if (days > 0 && days < 14) {
+          findings.push({
+            severity: 'high',
+            id: 'VEEAM-002',
+            title: 'Short immutability window (' + days + ' days)',
+            detail: 'Immutable repository #' + (idx + 1) + ' expires immutability in fewer than 14 days, inside typical ransomware dwell time.',
+            recommendation: 'Increase immutability retention to at least 14–30 days.'
+          });
+        }
+      });
+
+      // 3. Encryption disabled
+      const unencRepos = repos.filter(r => r.encryptionEnabled === false);
+      const unencJobs = jobs.filter(j => j.encrypted === false);
+      if (sec.configBackupEncrypted === false) {
+        findings.push({
+          severity: 'high',
+          id: 'VEEAM-003',
+          title: 'Veeam configuration backup is not encrypted',
+          detail: 'Unencrypted configuration backups expose credentials and infrastructure topology if stolen.',
+          recommendation: 'Enable password encryption on Configuration Backup and store the recovery password offline.'
+        });
+      }
+      if (unencRepos.length > 0 || unencJobs.length > 0) {
+        findings.push({
+          severity: 'medium',
+          id: 'VEEAM-004',
+          title: 'Backup encryption disabled on ' + unencRepos.length + ' repo(s) and ' + unencJobs.length + ' job(s)',
+          detail: 'Unencrypted backup files can be read directly if storage media or object buckets are accessed.',
+          recommendation: 'Enable AES-256 backup encryption on all jobs and repositories.'
+        });
+      }
+
+      // 4. MFA / Four-Eyes authorization
+      if (sec.mfaEnabled === false) {
+        findings.push({
+          severity: 'high',
+          id: 'VEEAM-005',
+          title: 'Veeam console MFA is disabled',
+          detail: 'A single compromised admin password grants full control over backup infrastructure.',
+          recommendation: 'Enable MFA for all VBR console accounts immediately.'
+        });
+      }
+      if (sec.fourEyesEnabled === false) {
+        findings.push({
+          severity: 'medium',
+          id: 'VEEAM-006',
+          title: 'Four-Eyes authorization is disabled',
+          detail: 'A single administrator can delete backups or disable immutability settings without secondary approval.',
+          recommendation: 'Enable Four-Eyes authorization under Users and Roles → Settings.'
+        });
+      }
+
+      // 5. Offsite / air-gapped copy job
+      const hasOffsite = jobs.some(j => j.offsite === true || String(j.type || '').toLowerCase().includes('copy'));
+      if (jobs.length > 0 && !hasOffsite) {
+        findings.push({
+          severity: 'high',
+          id: 'VEEAM-007',
+          title: 'No offsite or air-gapped backup copy job detected',
+          detail: 'All backups appear local only; a site-level outage or compromise could wipe all restore points.',
+          recommendation: 'Add a 3-2-1-1-0 offsite copy job targeting immutable cloud or air-gapped storage.'
+        });
+      }
+
+      return {
+        vendor: 'Veeam Survivability',
+        metaLine: repos.length + ' repositories · ' + jobs.length + ' jobs reviewed · ' + findings.length + ' findings',
+        statLabel: 'Repos',
+        statValue: repos.length,
+        counts: buildCounts(findings),
+        findings
+      };
+    }
+
+    // --- MikroTik RouterOS /export (.rsc) Analyzer (100% offline) ---
+    function analyzeMikroTik(text) {
+      if (!text || !text.trim()) {
+        return { error: 'Empty file: expected a MikroTik RouterOS /export (.rsc) text file.' };
+      }
+      const lines = text.split(/\r?\n/);
+      let section = '';
+      const insecureEnabled = [];
+      const unrestrictedAdmin = [];
+      let dnsRemoteRequests = false;
+      let hasInputDrop = false;
+      let hasWanDnsDrop = false;
+      const macServerAll = [];
+
+      lines.forEach(raw => {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) return;
+        if (line.startsWith('/')) {
+          section = line.toLowerCase();
+          return;
+        }
+        if (section === '/ip service') {
+          const m = line.match(/^set\s+([a-z0-9-]+)\s+(.*)$/i);
+          if (m) {
+            const svc = m[1].toLowerCase();
+            const rest = m[2].toLowerCase();
+            const disabled = rest.includes('disabled=yes');
+            const hasAddr = /address=\S+/.test(rest);
+            if (!disabled && ['telnet', 'ftp', 'www', 'api'].includes(svc)) {
+              insecureEnabled.push(svc);
+            }
+            if (!disabled && ['winbox', 'ssh'].includes(svc) && !hasAddr) {
+              unrestrictedAdmin.push(svc);
+            }
+          }
+        } else if (section === '/ip dns') {
+          if (/allow-remote-requests=yes/i.test(line)) dnsRemoteRequests = true;
+        } else if (section === '/ip firewall filter') {
+          const lower = line.toLowerCase();
+          if (lower.includes('chain=input') && (lower.includes('action=drop') || lower.includes('action=reject'))) {
+            if (!lower.includes('dst-port=53')) {
+              hasInputDrop = true;
+            } else if (lower.includes('wan')) {
+              hasWanDnsDrop = true;
+            }
+          }
+          if (lower.includes('chain=input') && lower.includes('action=accept') && lower.includes('wan')) {
+            if (/dst-port=[^\s]*(8291|22)\b/.test(lower) && !/src-address/.test(lower)) {
+              const p = lower.includes('8291') ? 'winbox' : 'ssh';
+              if (!unrestrictedAdmin.includes(p + ' (WAN accept)')) unrestrictedAdmin.push(p + ' (WAN accept)');
+            }
+          }
+        } else if (section === '/tool mac-server' || section === '/tool mac-server mac-winbox') {
+          if (/allowed-interface-list=all/i.test(line)) {
+            macServerAll.push(section.includes('mac-winbox') ? 'mac-winbox' : 'mac-server');
+          }
+        }
+      });
+
+      const findings = [];
+      if (insecureEnabled.length) {
+        findings.push({
+          severity: 'high',
+          id: 'MTK-001',
+          title: 'Insecure plaintext services enabled (' + [...new Set(insecureEnabled)].join(', ') + ')',
+          detail: 'Legacy unencrypted management/API services expose credentials and control endpoints.',
+          recommendation: 'Disable telnet, ftp, www, and plaintext api under /ip service; prefer SSH/HTTPS/WireGuard.'
+        });
+      }
+      if (unrestrictedAdmin.length) {
+        findings.push({
+          severity: 'high',
+          id: 'MTK-002',
+          title: 'Unrestricted admin service access (' + [...new Set(unrestrictedAdmin)].join(', ') + ')',
+          detail: 'Winbox or SSH lacks source address restrictions or is explicitly accepted on the WAN interface.',
+          recommendation: 'Set address=<mgmt-subnet> on /ip service and remove public WAN accept rules for ports 22/8291.'
+        });
+      }
+      if (!hasInputDrop) {
+        findings.push({
+          severity: 'high',
+          id: 'MTK-003',
+          title: 'No default input chain drop rule found',
+          detail: 'RouterOS /ip firewall filter has no drop/reject rule on the input chain to protect the router itself.',
+          recommendation: 'Add a final input rule dropping traffic arriving from non-LAN/non-management interfaces.'
+        });
+      }
+      if (dnsRemoteRequests && !hasWanDnsDrop && !hasInputDrop) {
+        findings.push({
+          severity: 'high',
+          id: 'MTK-004',
+          title: 'DNS open resolver risk (allow-remote-requests=yes)',
+          detail: 'Remote DNS queries are enabled without an obvious WAN drop rule, risking DNS amplification abuse.',
+          recommendation: 'Drop UDP/TCP port 53 from WAN on chain=input or disable allow-remote-requests.'
+        });
+      } else if (dnsRemoteRequests) {
+        findings.push({
+          severity: 'low',
+          id: 'MTK-004',
+          title: 'Verify WAN DNS drop covers allow-remote-requests=yes',
+          detail: 'Remote DNS requests are enabled; confirm your input drop rules block port 53 from WAN.',
+          recommendation: 'Explicitly test port 53 from outside or restrict allow-remote-requests to LAN clients.'
+        });
+      }
+      if (macServerAll.length) {
+        findings.push({
+          severity: 'medium',
+          id: 'MTK-005',
+          title: 'MAC-level management open on all interfaces (' + [...new Set(macServerAll)].join(', ') + ')',
+          detail: 'Layer-2 MAC-server/MAC-winbox access is allowed across every interface including untrusted ports.',
+          recommendation: 'Set allowed-interface-list=LAN under /tool mac-server and /tool mac-server mac-winbox.'
+        });
+      }
+
+      return {
+        vendor: 'MikroTik RouterOS',
+        metaLine: lines.length + ' config lines reviewed · ' + findings.length + ' findings',
+        statLabel: 'Lines',
+        statValue: lines.length,
+        counts: buildCounts(findings),
+        findings
+      };
+    }
+
+    function runCheck(name, text) {
+      const status = document.getElementById('status');
+      const out = document.getElementById('results');
+      const fDiv = document.getElementById('findings');
+      const sDiv = document.getElementById('summary');
+      const vMeta = VENDORS[activeVendor];
+
+      let r;
+      if (activeVendor === 'fortigate') {
+        if (!wasmReady) {
+          status.textContent = wasmError || 'Go WASM engine is still loading…';
+          return;
+        }
+        status.textContent = 'Checking ' + name + ' with Go WASM…';
+        try {
+          const raw = JSON.parse(window.besfortCheckBackup(text, name));
+          if (raw.error) {
+            r = { error: raw.error };
+          } else {
+            r = {
+              vendor: 'FortiGate',
+              metaLine: (raw.firmware ? 'FortiOS ' + raw.firmware + ' · ' : '') +
+                (raw.policies_reviewed || 0) + ' policies reviewed · ' +
+                (raw.findings || []).length + ' findings',
+              statLabel: 'Policies',
+              statValue: raw.policies_reviewed || 0,
+              counts: raw.counts || buildCounts(raw.findings || []),
+              findings: raw.findings || [],
+              firmware: raw.firmware || ''
+            };
+          }
+        } catch (e) {
+          r = { error: e.message };
+        }
+      } else if (activeVendor === 'opnsense') {
+        r = analyzeOPNsense(text);
+      } else if (activeVendor === 'entra') {
+        r = analyzeEntraCA(text);
+      } else if (activeVendor === 'veeam') {
+        r = analyzeVeeam(text);
+      } else if (activeVendor === 'mikrotik') {
+        r = analyzeMikroTik(text);
+      }
+
+      out.style.display = 'block';
+      if (r.error) {
+        lastReport = null;
+        sDiv.innerHTML = '';
+        fDiv.innerHTML = '<div class="error-box">' + esc(r.error) + '</div>';
+        document.getElementById('meta-line').textContent = '';
+        document.getElementById('download-scorecard').setAttribute('href', '#');
+        status.textContent = 'Check stopped.';
+        return;
+      }
+
+      lastReport = { ...r, engineShort: vMeta.engineShort, vendorKey: activeVendor };
+      const c = r.counts || {};
+      const high = c.high || 0;
+      const med = c.medium || 0;
+      const low = (c.low || 0) + (c.info || 0);
+      const findings = r.findings || [];
+
+      document.getElementById('meta-line').textContent = r.metaLine;
+      sDiv.innerHTML = [
+        { k: 'Total Findings', v: findings.length, c: 'var(--fg)', cls: '' },
+        { k: 'High', v: high, c: 'var(--high)', cls: '' },
+        { k: 'Medium', v: med, c: 'var(--med)', cls: '' },
+        { k: 'Low / Info', v: low, c: 'var(--low)', cls: '' },
+        { k: 'Engine', v: vMeta.engineShort, c: 'var(--fg)', cls: 'small' }
+      ].map(x => '<div class="stat"><div class="k">' + esc(x.k) + '</div><div class="v ' + x.cls + '" style="color:' + x.c + '">' + esc(x.v) + '</div></div>').join('');
+
+      if (!findings.length) {
+        fDiv.innerHTML = '<div class="finding"><strong>No issues flagged by these checks.</strong></div>';
+      } else {
+        fDiv.innerHTML = findings.map(f => {
+          const sev = (f.severity || 'info').toLowerCase();
+          const where = f.policy_id ? ('Policy #' + f.policy_id) : (f.interface ? ('Interface ' + f.interface) : '');
+          return '<div class="finding">' +
+            '<div class="finding-head">' +
+              '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span>' +
+              '<span class="fid">' + esc(f.id || f.rule || '') + '</span>' +
+              '<span class="ftitle">' + esc(f.title || '') + '</span>' +
+            '</div>' +
+            (where || f.detail ? '<div class="fmeta">' + esc([where, f.detail].filter(Boolean).join(' — ')) + '</div>' : '') +
+            (f.recommendation ? '<div class="frec"><strong>Fix:</strong> ' + esc(f.recommendation) + '</div>' : '') +
+          '</div>';
+        }).join('');
+      }
+
+      const md = buildRedactedMarkdown(lastReport);
+      const dl = document.getElementById('download-scorecard');
+      dl.setAttribute('href', 'data:text/markdown;charset=utf-8,' + encodeURIComponent(md));
+      dl.setAttribute('download', 'besfort-' + activeVendor + '-scorecard.md');
+      status.textContent = 'Done — analyzed strictly in browser memory (zero bytes uploaded).';
+    }
+
+    function sanitizeText(s) {
+      return String(s ?? '')
+        .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?\b/g, '[redacted-ip]')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[redacted-id]')
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]');
+    }
+
+    function buildRedactedMarkdown(report) {
+      const c = report.counts || {};
+      const byId = {};
+      (report.findings || []).forEach(f => {
+        const key = (f.severity || 'info').toUpperCase() + ' | `' + (f.id || f.rule || '?') + '` — ' + sanitizeText(f.title || '');
+        byId[key] = (byId[key] || 0) + 1;
+      });
+      const rows = Object.entries(byId).map(([k, n]) => '- **' + k + '**' + (n > 1 ? ' (×' + n + ')' : ''));
+      return [
+        '# Besfort Offline Scorecard — ' + report.vendor,
+        '',
+        '> Redacted locally in browser memory — no IPs, hostnames, emails, UUIDs, secrets, or raw rule text included.',
+        '',
+        '- **Engine:** ' + report.engineShort,
+        '- **Findings:** ' + (report.findings || []).length + ' total (`' + (c.high || 0) + '` high, `' + (c.medium || 0) + '` medium, `' + ((c.low || 0) + (c.info || 0)) + '` low/info)',
+        ...(report.firmware ? ['- **Firmware:** ' + sanitizeText(report.firmware)] : []),
+        '',
+        '## Summary by Check',
+        ...(rows.length ? rows : ['- No issues flagged.']),
+        '',
+        'Baseline automated check — not a penetration test or full audit. Independent tool; not affiliated with or endorsed by Fortinet, Inc., Deciso, Microsoft, Veeam, or MikroTik. Fortinet®, FortiGate®, and FortiOS® are registered trademarks of Fortinet, Inc.',
+        'Checked 100% locally in browser — https://check.besfort.ai'
+      ].join('\n');
+    }
+
+    function selectVendor(vendor) {
+      if (!VENDORS[vendor]) return;
+      activeVendor = vendor;
+      const v = VENDORS[vendor];
+      document.querySelectorAll('.tab').forEach(btn => {
+        const selected = btn.dataset.vendor === vendor;
+        btn.setAttribute('aria-selected', selected ? 'true' : 'false');
+        btn.tabIndex = selected ? 0 : -1;
+      });
+      document.getElementById('panel-checker').setAttribute('aria-labelledby', 'tab-' + vendor);
+      document.getElementById('panel-desc').textContent = v.desc;
+      const eb = document.getElementById('engine-badge');
+      eb.textContent = v.engineLabel;
+      eb.className = 'badge ' + v.engineClass;
+      document.getElementById('drop-title').innerHTML = v.dropTitle;
+      document.getElementById('drop-hint').textContent = v.dropHint;
+      document.getElementById('file').setAttribute('accept', v.ext);
+      document.getElementById('file').value = '';
+      document.getElementById('results').style.display = 'none';
+      lastReport = null;
+      updateIdleStatus();
+    }
+
+    const tabs = Array.from(document.querySelectorAll('.tab'));
+    tabs.forEach((btn, idx) => {
+      btn.addEventListener('click', () => selectVendor(btn.dataset.vendor));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+          const next = tabs[(idx + 1) % tabs.length];
+          next.focus();
+          selectVendor(next.dataset.vendor);
+        } else if (e.key === 'ArrowLeft') {
+          const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+          prev.focus();
+          selectVendor(prev.dataset.vendor);
+        }
+      });
+    });
+
+    const drop = document.getElementById('drop');
+    const fileInput = document.getElementById('file');
+    document.getElementById('pick-btn').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+    drop.addEventListener('click', () => fileInput.click());
+    drop.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+    });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    function handleFile(f) {
+      if (!f) return;
+      if (f.size > MAX_FILE_BYTES) {
+        const out = document.getElementById('results');
+        const sDiv = document.getElementById('summary');
+        const fDiv = document.getElementById('findings');
+        out.style.display = 'block';
+        sDiv.innerHTML = '';
+        document.getElementById('meta-line').textContent = '';
+        document.getElementById('download-scorecard').setAttribute('href', '#');
+        lastReport = null;
+        fDiv.innerHTML = '<div class="error-box">File exceeds the 25 MB client-side safety limit (' + (f.size / (1024 * 1024)).toFixed(1) + ' MB). Export a smaller text configuration file.</div>';
+        document.getElementById('status').textContent = 'Check stopped — file too large.';
+        return;
+      }
+      f.text().then(t => runCheck(f.name, t));
+    }
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('over');
+      handleFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', () => {
+      handleFile(fileInput.files && fileInput.files[0]);
+    });
+    document.getElementById('sample-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const s = SAMPLES[activeVendor];
+      runCheck(s.name, s.content);
+    });
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      document.getElementById('results').style.display = 'none';
+      fileInput.value = '';
+      lastReport = null;
+      updateIdleStatus();
+    });
+    document.getElementById('copy-scorecard').addEventListener('click', () => {
+      if (!lastReport) return;
+      const md = buildRedactedMarkdown(lastReport);
+      navigator.clipboard.writeText(md).then(() => {
+        const btn = document.getElementById('copy-scorecard');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy redacted Markdown'; }, 1800);
+      });
+    });
+
+    selectVendor('fortigate');
+
+    // Sync official 3-way theme switch (Auto / Light / Dark)
+    (function () {
+      const radios = document.querySelectorAll('input[name="theme"]');
+      let current = 'auto';
+      try {
+        const s = localStorage.getItem('theme');
+        if (s === 'light' || s === 'dark') current = s;
+      } catch (e) {}
+      radios.forEach((r) => {
+        r.checked = r.value === current;
+        r.addEventListener('change', () => {
+          if (r.value === 'auto') {
+            delete document.documentElement.dataset.theme;
+            try { localStorage.removeItem('theme'); } catch (e) {}
+          } else {
+            document.documentElement.dataset.theme = r.value;
+            try { localStorage.setItem('theme', r.value); } catch (e) {}
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
