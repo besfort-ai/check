@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify required static assets and copy rules
+        run: |
+          test -f public/index.html
+          test -f public/besfort-check.wasm
+          test -f public/wasm_exec.js
+          test -f public/_headers
+          test -f public/favicon.svg
+          test -f public/lockup.svg
+          test -f public/fonts/inter-display-latin-600.woff2
+          test -f public/fonts/inter-latin.woff2
+          test -f public/fonts/jetbrains-mono-latin.woff2
+          if grep -n $'\u2014' public/index.html README.md; then
+            echo "Em dash found in site copy."
+            exit 1
+          fi
