@@ -142,13 +142,17 @@
     .badge.preview { background: var(--color-paper); color: var(--color-mute); border-color: var(--color-line); }
 
     .hero {
+      position: relative; overflow: clip;
       padding: clamp(24px, 4vw, 40px); border-radius: 24px;
-      background:
-        radial-gradient(circle, color-mix(in srgb, var(--figure) 14%, transparent) 1.2px, transparent 1.3px) 0 0 / 18px 18px,
-        var(--panel);
+      background: var(--panel);
       color: var(--panel-ink);
       border: 1px solid light-dark(rgba(10,10,10,.08), #2d2d2a);
     }
+    .hero canvas.dots {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      color: var(--figure); pointer-events: none;
+    }
+    .hero > *:not(canvas) { position: relative; }
     h1 {
       font-family: var(--font-display); font-weight: 600;
       margin: 0 0 10px; font-size: clamp(28px, 5vw, 48px); line-height: 1.03; letter-spacing: -.035em;
@@ -205,7 +209,7 @@
     button.primary { background: var(--main-button); color: var(--main-button-text); border-color: transparent; }
     button.primary:hover { background: var(--main-button-hover); }
     button:disabled { opacity: .5; cursor: not-allowed; }
-    #status { margin-top: 12px; font-size: 12px; font-family: var(--font-mono); color: var(--panel-mute); text-align: center; min-height: 18px; }
+    #status { margin-top: 12px; font-size: 0.875rem; font-family: var(--font-sans); color: var(--panel-mute); text-align: center; min-height: 20px; }
 
     #results { margin-top: 28px; display: none; }
     .summary {
@@ -272,6 +276,7 @@
     </header>
 
     <section class="hero">
+      <canvas class="dots" id="field-canvas" aria-hidden="true"></canvas>
       <h1>Turn off your Wi-Fi.<br />Then check your IT exports.</h1>
       <p class="sub">
         Supports FortiGate® firewalls, OPNsense, Microsoft Entra CA, Veeam, and MikroTik exports. Zero passwords. Zero AI. Zero bytes uploaded.
@@ -338,7 +343,7 @@
           <a href="mailto:hello@besfort.ai">hello@besfort.ai</a>
         </nav>
         <fieldset class="theme" aria-label="Color theme">
-          <label><input type="radio" name="theme" value="auto" checked /><span>Auto</span></label>
+          <label><input type="radio" name="theme" value="system" checked /><span>System</span></label>
           <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
           <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
         </fieldset>
@@ -1320,6 +1325,10 @@ set allowed-interface-list=all
       dl.setAttribute('href', 'data:text/markdown;charset=utf-8,' + encodeURIComponent(md));
       dl.setAttribute('download', 'besfort-' + activeVendor + '-scorecard.md');
       status.textContent = 'Done. Analyzed strictly in browser memory (zero bytes uploaded).';
+      if (window.__besfortFieldRing) {
+        const dropRect = document.getElementById('drop').getBoundingClientRect();
+        window.__besfortFieldRing({ x: dropRect.left + dropRect.width / 2, y: dropRect.top + dropRect.height / 2 });
+      }
     }
 
     function sanitizeText(s) {
@@ -1450,10 +1459,168 @@ set allowed-interface-list=all
 
     selectVendor('fortigate');
 
-    // Sync official 3-way theme switch (Auto / Light / Dark)
+    // Official Besfort animated dot-field (ported from website/src/scripts/field.ts)
+    (function () {
+      const canvas = document.getElementById('field-canvas');
+      if (!canvas || !canvas.getContext) return;
+      const panel = canvas.parentElement;
+      const pen = canvas.getContext('2d');
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const CELL = 14;
+      const REST = 0.9;
+      const RING_SPEED = 0.75;
+      const RING_LIFE = 1400;
+      let rows = [];
+      let touched = null;
+      let pointer = null;
+      let rings = [];
+      let frame = 0;
+      let size = { width: 0, height: 0 };
+
+      function near(x, y, pt, reach) {
+        const far = Math.hypot(x - pt.x, y - pt.y);
+        return far < reach ? (1 - far / reach) ** 2 : 0;
+      }
+      function around(pt, reach) {
+        const room = reach + CELL;
+        return {
+          left: Math.floor(pt.x - room),
+          top: Math.floor(pt.y - room),
+          right: Math.ceil(pt.x + room),
+          bottom: Math.ceil(pt.y + room)
+        };
+      }
+      function union(a, b) {
+        return {
+          left: Math.min(a.left, b.left),
+          top: Math.min(a.top, b.top),
+          right: Math.max(a.right, b.right),
+          bottom: Math.max(a.bottom, b.bottom)
+        };
+      }
+      function layout() {
+        const box = panel.getBoundingClientRect();
+        const scale = Math.min(2, window.devicePixelRatio || 1);
+        size = { width: box.width, height: box.height };
+        canvas.width = Math.round(box.width * scale);
+        canvas.height = Math.round(box.height * scale);
+        pen.setTransform(scale, 0, 0, scale, 0, 0);
+        pen.fillStyle = getComputedStyle(canvas).color;
+        const hiddenRects = [];
+        panel.querySelectorAll('h1, .sub, .panel-desc, #status').forEach((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          hiddenRects.push(...range.getClientRects());
+        });
+        panel.querySelectorAll('.tabs, .drop, #engine-badge').forEach((el) => {
+          hiddenRects.push(el.getBoundingClientRect());
+        });
+        rows = [];
+        for (let y = CELL; y < box.height; y += CELL) {
+          const row = [];
+          for (let x = CELL; x < box.width; x += CELL) {
+            const left = x + box.left;
+            const top = y + box.top;
+            const hidden = hiddenRects.some((r) => left > r.left - 8 && left < r.right + 8 && top > r.top - 5 && top < r.bottom + 5);
+            if (!hidden) row.push({ x, y });
+          }
+          rows.push(row);
+        }
+        drawAll();
+      }
+      function place(dot, now) {
+        let radius = REST;
+        let moveX = 0;
+        let moveY = 0;
+        const act = (from, force, grow, push) => {
+          const far = Math.hypot(dot.x - from.x, dot.y - from.y) || 1;
+          radius += force * grow;
+          moveX += ((dot.x - from.x) / far) * force * push;
+          moveY += ((dot.y - from.y) / far) * force * push;
+        };
+        if (pointer) act(pointer, near(dot.x, dot.y, pointer, 130) * pointer.strength, 4.2, 11);
+        for (const ring of rings) {
+          const age = now - ring.born;
+          const off = (Math.hypot(dot.x - ring.x, dot.y - ring.y) - age * RING_SPEED) / 42;
+          act(ring, Math.exp(-off * off) * (1 - age / RING_LIFE), 4.8, 9);
+        }
+        pen.moveTo(dot.x + moveX + radius, dot.y + moveY);
+        pen.arc(dot.x + moveX, dot.y + moveY, radius, 0, 7);
+      }
+      function draw(now) {
+        const moving = [
+          ...(pointer ? [around(pointer, 130)] : []),
+          ...rings.map((ring) => around(ring, (now - ring.born) * RING_SPEED + 110))
+        ];
+        const next = moving.length ? moving.reduce(union) : null;
+        const part = touched && next ? union(touched, next) : (touched || next);
+        touched = next;
+        if (!part) return;
+        pen.save();
+        pen.beginPath();
+        pen.rect(part.left, part.top, part.right - part.left, part.bottom - part.top);
+        pen.clip();
+        pen.clearRect(part.left, part.top, part.right - part.left, part.bottom - part.top);
+        pen.beginPath();
+        const first = Math.max(0, Math.floor(part.top / CELL) - 1);
+        for (const row of rows.slice(first, Math.ceil(part.bottom / CELL) + 1)) {
+          for (const dot of row) {
+            if (dot.x > part.left - CELL && dot.x < part.right + CELL) place(dot, now);
+          }
+        }
+        pen.fill();
+        pen.restore();
+      }
+      function drawAll() {
+        touched = { left: 0, top: 0, right: size.width, bottom: size.height };
+        draw(performance.now());
+      }
+      function tick(now) {
+        rings = rings.filter((r) => now - r.born < RING_LIFE);
+        if (pointer) {
+          pointer.strength += ((pointer.inside ? 1 : 0) - pointer.strength) * 0.12;
+          if (!pointer.inside && pointer.strength < 0.01) pointer = null;
+        }
+        draw(now);
+        const settled = !pointer || (pointer.inside && pointer.strength > 0.99);
+        frame = rings.length || !settled ? requestAnimationFrame(tick) : 0;
+      }
+      function wake() {
+        if (!frame) frame = requestAnimationFrame(tick);
+      }
+      function onPanel(pt) {
+        const box = panel.getBoundingClientRect();
+        return { x: pt.x - box.left, y: pt.y - box.top };
+      }
+      panel.addEventListener('pointermove', (e) => {
+        if (still.matches || e.pointerType === 'touch') return;
+        pointer = { ...onPanel({ x: e.clientX, y: e.clientY }), strength: pointer ? pointer.strength : 0, inside: true };
+        wake();
+      });
+      panel.addEventListener('pointerleave', () => {
+        if (pointer) pointer.inside = false;
+        wake();
+      });
+      window.__besfortFieldRing = (pt) => {
+        if (still.matches) return;
+        rings.push({ ...onPanel(pt), born: performance.now() });
+        wake();
+      };
+      new ResizeObserver(layout).observe(panel);
+      const recolor = () => {
+        pen.fillStyle = getComputedStyle(canvas).color;
+        drawAll();
+      };
+      new MutationObserver(recolor).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolor);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+      else layout();
+    })();
+
+    // Sync official 3-way theme switch (System / Light / Dark)
     (function () {
       const radios = document.querySelectorAll('input[name="theme"]');
-      let current = 'auto';
+      let current = 'system';
       try {
         const s = localStorage.getItem('theme');
         if (s === 'light' || s === 'dark') current = s;
@@ -1461,7 +1628,7 @@ set allowed-interface-list=all
       radios.forEach((r) => {
         r.checked = r.value === current;
         r.addEventListener('change', () => {
-          if (r.value === 'auto') {
+          if (r.value === 'system') {
             delete document.documentElement.dataset.theme;
             try { localStorage.removeItem('theme'); } catch (e) {}
           } else {
