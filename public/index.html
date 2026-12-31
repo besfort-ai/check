@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none';" />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <title>Besfort Check: Offline Diagnostic Suite</title>
   <style>
@@ -279,7 +278,7 @@
       <canvas class="dots" id="field-canvas" aria-hidden="true"></canvas>
       <h1>Turn off your Wi-Fi.<br />Then check your IT exports.</h1>
       <p class="sub">
-        Supports FortiGate® firewalls, OPNsense, Microsoft Entra CA, Veeam, and MikroTik exports. Zero passwords. Zero AI. Zero bytes uploaded.
+        Supports FortiGate firewalls, OPNsense, Microsoft Entra CA, Veeam, and MikroTik exports. Zero passwords. Zero AI. Zero bytes uploaded.
       </p>
 
       <div class="tabs" role="tablist" aria-label="Choose a vendor config format">
@@ -312,7 +311,7 @@
           <input id="file" type="file" accept=".conf,.cfg,.txt" hidden />
           <div class="actions">
             <button type="button" class="primary" id="pick-btn">Choose export file</button>
-            <button type="button" id="sample-btn">Load realistic sample</button>
+            <button type="button" id="sample-btn">Load sample</button>
           </div>
         </div>
         <div id="status">Loading WebAssembly engine…</div>
@@ -336,6 +335,7 @@
       <div class="end">
         <nav aria-label="More">
           <a href="https://besfort.ai/privacy">Privacy</a>
+          <a href="https://besfort.ai/terms">Terms</a>
           <a href="https://besfort.ai/security">Report a security problem</a>
           <a href="https://besfort.ai/devices">Devices</a>
           <a href="https://github.com/besfort-ai">GitHub</a>
@@ -348,7 +348,7 @@
           <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
         </fieldset>
       </div>
-      <p>Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.</p>
+      <p>© 2026 Besfort. Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.</p>
     </footer>
   </div>
 
@@ -617,10 +617,10 @@ set allowed-interface-list=all
         desc: 'Checks OPNsense config.xml exports for WAN WebGUI exposure, SSH settings, bogons, permissive rules, DNSSEC, and backups.',
         dropTitle: 'Drop an OPNsense <code>config.xml</code> export here',
         dropHint: 'Parsed locally with browser DOMParser. Zero bytes leave this device.',
-        engineLabel: 'Preview engine: client-side offline rules',
+        engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline XML',
-        cli: 'besfort-check (OPNsense preview)'
+        cli: 'besfort-check (OPNsense)'
       },
       entra: {
         label: 'Entra CA',
@@ -628,10 +628,10 @@ set allowed-interface-list=all
         desc: 'Checks Microsoft Graph Conditional Access policy JSON exports for admin MFA gaps, legacy auth, device-code flow, report-only policies, and bypasses.',
         dropTitle: 'Drop an Entra Conditional Access <code>.json</code> export here',
         dropHint: 'Accepts Graph /identity/conditionalAccess/policies JSON ({ "value": [...] } or array).',
-        engineLabel: 'Preview engine: client-side offline rules',
+        engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline JSON',
-        cli: 'besfort-check (Entra CA preview)'
+        cli: 'besfort-check (Entra CA)'
       },
       veeam: {
         label: 'Veeam',
@@ -639,10 +639,10 @@ set allowed-interface-list=all
         desc: 'Checks Veeam Backup & Replication survivability JSON exports for immutability, retention length, encryption, MFA/Four-Eyes, and offsite copies.',
         dropTitle: 'Drop a Veeam survivability <code>.json</code> export here',
         dropHint: 'Evaluates ransomware resilience locally in browser memory.',
-        engineLabel: 'Preview engine: client-side offline rules',
+        engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline JSON',
-        cli: 'besfort-check (Veeam preview)'
+        cli: 'besfort-check (Veeam)'
       },
       mikrotik: {
         label: 'MikroTik',
@@ -650,10 +650,10 @@ set allowed-interface-list=all
         desc: 'Checks RouterOS /export (.rsc) files for insecure services, WAN Winbox/SSH exposure, missing input drop rules, open DNS resolvers, and MAC-server scope.',
         dropTitle: 'Drop a MikroTik <code>/export</code> (<code>.rsc</code>) file here',
         dropHint: 'Parsed locally as plain text. Zero bytes leave this device.',
-        engineLabel: 'Preview engine: client-side offline rules',
+        engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline RSC',
-        cli: 'besfort-check (MikroTik preview)'
+        cli: 'besfort-check (MikroTik)'
       }
     };
 
