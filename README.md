@@ -6,11 +6,20 @@ Live site: https://check.besfort.ai
 
 ## What it checks
 
-- **Firewall backups (Go WebAssembly):** runs Besfort's open-source Go check engine directly in browser memory.
-- **OPNsense `config.xml`:** management exposure, SSH settings, private/bogon filtering, permissive rules, DNSSEC and backup settings.
-- **Microsoft Entra Conditional Access JSON:** admin MFA, legacy authentication, device-code flow, report-only policies, exclusions and risk policies.
-- **Veeam survivability JSON:** immutability, retention length, encryption, MFA, Four-Eyes authorization and offsite copies.
-- **MikroTik `/export` (`.rsc`):** insecure services, admin access limits, input drop rules, DNS resolver exposure and MAC-server scope.
+10 offline formats, scored locally in a Web Worker (`public/worker.js`) using Go WebAssembly for FortiGate and pure-JS analyzers (`public/analyzers.js`) for the rest:
+
+- **FortiGate (`.conf`):** Go WebAssembly check engine compiled from Besfort's open-source relay.
+- **OPNsense (`config.xml`):** WebGUI/SSH exposure, private/bogon filtering, permissive rules, DNSSEC, and backups.
+- **pfSense (`config.xml`):** WebGUI/SSH exposure, any-to-any pass rules, remote syslog, weak OpenVPN/IPsec crypto, and default admin account.
+- **Palo Alto PAN-OS (`running-config.xml`):** any-to-any allow rules, missing security profile groups or session-end logging, management exposure, weak IKE/TLS profiles, and syslog forwarding.
+- **Cisco IOS / IOS-XE / ASA (`running-config` `.cfg`/`.txt`):** Telnet/HTTP management, weak type-0/7 or enable passwords, `service password-encryption`, insecure SNMP, SSHv2, logging, NTP, and `permit ip any any` ACLs.
+- **MikroTik (`/export` `.rsc`):** insecure services, admin access limits, input drop rules, DNS resolver exposure, and MAC-server scope.
+- **UniFi (Network `.json`):** device SSH password auth, open/WEP/WPA1 Wi-Fi, missing guest isolation, risky port forwards, default SNMP communities, and auto-backup status.
+- **Microsoft Entra Conditional Access (`.json`):** admin MFA, legacy authentication, device-code flow, report-only policies, exclusions, and risk policies.
+- **Active Directory GPO (`Get-GPOReport` `.xml`):** SMBv1/signing, NTLMv1/LM compatibility, LDAP signing/channel binding, password/lockout policy, WDigest/WinRM cleartext settings, and LLMNR/Print Spooler exposure.
+- **Veeam survivability (`.json`):** immutability, retention length, encryption, MFA, Four-Eyes authorization, and offsite copies.
+
+Drop 1 file for single-device review or 2 to 50 files for Fleet Review (cross-vendor auto-detection, Executive Scorecard, Worst 5 issues, Finding x Device Drift Matrix, per-device drill-down, and redacted Markdown/CSV exports).
 
 All checks run locally in browser memory with a 25 MB file cap and a strict Content Security Policy set in `public/_headers`. Every export disappears when you refresh the tab.
 

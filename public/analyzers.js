@@ -44,12 +44,17 @@
       return 'fortigate';
     }
 
-    // OPNsense / pfSense XML
-    if (trimmed.startsWith('<') && /<(?:opnsense|pfsense)[\s>]/i.test(head)) {
-      return 'opnsense';
+    // XML exports: pfSense, OPNsense, AD GPO, Palo Alto PAN-OS
+    if (trimmed.startsWith('<')) {
+      if (/<pfsense[\s>]/i.test(head)) return 'pfsense';
+      if (/<opnsense[\s>]/i.test(head)) return 'opnsense';
+      if (/<(?:GPO|GPOReport)[\s>]/i.test(head) || head.includes('microsoft.com/GroupPolicy/Settings')) return 'adgpo';
+      if (/<config[\s>]/i.test(head) && (/<devices[\s>]/i.test(head) || /<mgt-config[\s>]/i.test(head) || /<vsys[\s>]/i.test(head) || /<security[\s>]/i.test(head))) {
+        return 'panos';
+      }
     }
 
-    // JSON exports: Microsoft Entra Conditional Access vs Veeam survivability
+    // JSON exports: Entra CA, UniFi Network, Veeam survivability
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         const data = JSON.parse(text);
@@ -57,12 +62,19 @@
           ('conditions' in obj && ('grantControls' in obj || 'state' in obj)) ||
           ('grantControls' in obj && 'displayName' in obj)
         );
+        const isUnifiObject = (obj) => obj && typeof obj === 'object' && (
+          ('meta' in obj && Array.isArray(obj.data)) ||
+          'wlanconf' in obj || 'networkconf' in obj || 'port_forward' in obj || 'firewall_rule' in obj ||
+          'wpa_mode' in obj || 'is_guest' in obj || 'l2_isolation' in obj || 'autobackup_enabled' in obj
+        );
         if (Array.isArray(data)) {
           if (data.some(isEntraPolicy)) return 'entra';
+          if (data.some(isUnifiObject)) return 'unifi';
         } else if (data && typeof data === 'object') {
           if (Array.isArray(data.value) && data.value.some(isEntraPolicy)) return 'entra';
           if (Array.isArray(data.policies) && data.policies.some(isEntraPolicy)) return 'entra';
           if (isEntraPolicy(data)) return 'entra';
+          if (isUnifiObject(data)) return 'unifi';
           const veeamKeys = [
             'repositories', 'backupJobs', 'backup_jobs', 'immutability', 'immutable',
             'survivability', 'fourEyes', 'four_eyes', 'retentionDays', 'retention_days',
@@ -84,6 +96,15 @@
       /^\/(?:ip\s+(?:firewall|service|dns|address)|interface|system\s+identity|tool\s+mac-server|user)\b/m.test(head)
     ) {
       return 'mikrotik';
+    }
+
+    // Cisco IOS / IOS-XE / ASA running-config
+    if (
+      /^ASA Version\b/im.test(head) ||
+      ((/^version\s+\d+/im.test(head) || /^hostname\s+\S+/im.test(head)) &&
+       (/^interface\s+\S+/im.test(head) || /^access-list\s+/im.test(head) || /^line\s+vty\b/im.test(head) || /^ip\s+access-list\b/im.test(head)))
+    ) {
+      return 'cisco';
     }
 
     // Unambiguous extension fallback only for recognizable text
@@ -517,7 +538,9 @@
       const next = [];
       for (const cur of current) {
         for (const ch of (cur.children || [])) {
-          if (ch.tag.toLowerCase() === part) next.push(ch);
+          const lt = ch.tag.toLowerCase();
+          const local = lt.includes(':') ? lt.slice(lt.indexOf(':') + 1) : lt;
+          if (lt === part || local === part) next.push(ch);
         }
       }
       current = next;
@@ -669,14 +692,745 @@
     };
   }
 
+
+  // --- pfSense config.xml Analyzer (pure-JS XML, 100% offline) ---
+  function analyzePfSense(xmlText) {
+    const doc = parseXmlTree(xmlText);
+    if (!doc) return { error: 'Invalid XML: could not parse pfSense config.xml.' };
+    const root = xmlQuery(doc, 'pfsense');
+    if (!root) return { error: 'Unrecognized XML structure: expected <pfsense> root element.' };
+    const textOf = (sel) => (xmlQuery(root, sel)?.text || '').trim();
+    const findings = [];
+
+    const webProto = textOf('system > webgui > protocol').toLowerCase();
+    const webIfs = textOf('system > webgui > interfaces').toLowerCase();
+    const webPort = textOf('system > webgui > port') || (webProto === 'http' ? '80' : '443');
+    if (webProto === 'http') {
+      findings.push({
+        severity: 'high',
+        id: 'PFS-001',
+        title: 'WebGUI uses unencrypted HTTP',
+        detail: 'Management interface is configured for plaintext HTTP instead of HTTPS.',
+        recommendation: 'Switch the WebGUI protocol to HTTPS with a valid TLS certificate.'
+      });
+    }
+
+    const filterRules = xmlQueryAll(root, 'filter > rule');
+    const wanGuiRule = filterRules.some((r) => {
+      const type = (xmlQuery(r, 'type')?.text || 'pass').trim().toLowerCase();
+      const iface = (xmlQuery(r, 'interface')?.text || '').trim().toLowerCase();
+      const dstPort = (xmlQuery(r, 'destination > port')?.text || '').trim();
+      return !xmlQuery(r, 'disabled') && type === 'pass' && iface.includes('wan') && (dstPort === webPort || dstPort === '443' || dstPort === '8443');
+    });
+    if (webIfs.includes('wan') || wanGuiRule) {
+      findings.push({
+        severity: 'high',
+        id: 'PFS-002',
+        title: 'WebGUI exposed on WAN interface',
+        detail: 'Interface binding or firewall pass rules allow reaching the management UI from WAN.',
+        recommendation: 'Restrict WebGUI access to internal management networks or VPN only.'
+      });
+    }
+
+    const sshEnabled = textOf('system > ssh > enable');
+    const sshKeyOnly = textOf('system > ssh > sshdkeyonly');
+    const wanSshRule = filterRules.some((r) => {
+      const type = (xmlQuery(r, 'type')?.text || 'pass').trim().toLowerCase();
+      const iface = (xmlQuery(r, 'interface')?.text || '').trim().toLowerCase();
+      const dstPort = (xmlQuery(r, 'destination > port')?.text || '').trim();
+      return !xmlQuery(r, 'disabled') && type === 'pass' && iface.includes('wan') && dstPort === '22';
+    });
+    if (sshEnabled && (wanSshRule || sshKeyOnly !== 'enabled')) {
+      findings.push({
+        severity: wanSshRule ? 'high' : 'medium',
+        id: 'PFS-003',
+        title: wanSshRule ? 'SSH exposed on WAN interface' : 'SSH allows password authentication',
+        detail: wanSshRule ? 'A WAN pass rule permits direct TCP/22 SSH access.' : 'SSH is enabled without enforcing key-only authentication.',
+        recommendation: 'Remove WAN SSH pass rules and require SSH public key authentication only.'
+      });
+    }
+
+    const wan = xmlQuery(root, 'interfaces > wan');
+    if (wan) {
+      if (!xmlQuery(wan, 'blockpriv')) {
+        findings.push({
+          severity: 'medium',
+          id: 'PFS-004',
+          title: 'WAN does not block private networks (RFC 1918)',
+          detail: 'Private source addresses are not blocked on the WAN interface.',
+          recommendation: 'Enable private network blocking on WAN unless behind an upstream private router.'
+        });
+      }
+      if (!xmlQuery(wan, 'blockbogons')) {
+        findings.push({
+          severity: 'medium',
+          id: 'PFS-005',
+          title: 'WAN does not block bogon networks',
+          detail: 'Reserved or unallocated source IP ranges are not dropped on WAN.',
+          recommendation: 'Enable bogon network blocking on the WAN interface.'
+        });
+      }
+    }
+
+    filterRules.forEach((r, idx) => {
+      const type = (xmlQuery(r, 'type')?.text || 'pass').trim().toLowerCase();
+      const iface = (xmlQuery(r, 'interface')?.text || '').trim().toLowerCase();
+      const srcAny = !!xmlQuery(r, 'source > any');
+      const dstAny = !!xmlQuery(r, 'destination > any');
+      if (!xmlQuery(r, 'disabled') && type === 'pass' && iface.includes('wan') && srcAny && dstAny) {
+        findings.push({
+          severity: 'high',
+          id: 'PFS-006',
+          title: 'WAN rule allows any -> any traffic',
+          detail: 'Rule #' + (idx + 1) + ' passes traffic from any source to any destination on WAN.',
+          recommendation: 'Replace with least-privilege rules specifying explicit source, destination, and port.'
+        });
+      }
+    });
+
+    const syslogEnable = textOf('syslog > enable');
+    const remoteSyslog = textOf('syslog > remoteserver');
+    if (!syslogEnable && !remoteSyslog) {
+      findings.push({
+        severity: 'medium',
+        id: 'PFS-007',
+        title: 'Remote syslog forwarding is not configured',
+        detail: 'Security and firewall logs stay only on the local appliance.',
+        recommendation: 'Configure remote syslog forwarding to a central SIEM or log collector.'
+      });
+    }
+
+    const weakCryptoRe = /\b(?:des|3des|bf-cbc|rc4|md5|sha1)\b/i;
+    const ovpnServers = xmlQueryAll(root, 'openvpn > openvpn-server');
+    const ipsecP1 = xmlQueryAll(root, 'ipsec > phase1');
+    const ipsecP2 = xmlQueryAll(root, 'ipsec > phase2');
+    let weakVpnFound = false;
+    ovpnServers.forEach((s) => {
+      const crypto = (xmlQuery(s, 'crypto')?.text || '') + ' ' + (xmlQuery(s, 'digest')?.text || '');
+      if (weakCryptoRe.test(crypto)) weakVpnFound = true;
+    });
+    ipsecP1.forEach((p) => {
+      const algo = (xmlQuery(p, 'encryption > item > encryption-algorithm > name')?.text || '') + ' ' + (xmlQuery(p, 'hash-algorithm')?.text || '');
+      const dh = (xmlQuery(p, 'dhgroup')?.text || '').trim();
+      if (weakCryptoRe.test(algo) || dh === '1' || dh === '2' || dh === '5') weakVpnFound = true;
+    });
+    ipsecP2.forEach((p) => {
+      const algo = (xmlQuery(p, 'encryption-algorithm-option > name')?.text || '') + ' ' + (xmlQuery(p, 'hash-algorithm-option')?.text || '');
+      if (weakCryptoRe.test(algo)) weakVpnFound = true;
+    });
+    if (weakVpnFound) {
+      findings.push({
+        severity: 'high',
+        id: 'PFS-008',
+        title: 'Weak or legacy VPN cryptography detected',
+        detail: 'OpenVPN or IPsec tunnel uses deprecated ciphers, hashes, or DH groups (DES/3DES/BF-CBC/MD5/SHA1/DH<=5).',
+        recommendation: 'Upgrade tunnels to AES-256-GCM or ChaCha20-Poly1305 with SHA-256+ and DH group 14+.'
+      });
+    }
+
+    const users = xmlQueryAll(root, 'system > user');
+    const hasDefaultAdmin = users.some((u) => {
+      const uname = (xmlQuery(u, 'name')?.text || '').trim().toLowerCase();
+      const disabled = !!xmlQuery(u, 'disabled');
+      return uname === 'admin' && !disabled;
+    });
+    if (hasDefaultAdmin) {
+      findings.push({
+        severity: 'low',
+        id: 'PFS-009',
+        title: 'Default admin account is enabled',
+        detail: 'The built-in admin account remains active.',
+        recommendation: 'Create named administrator accounts with strong authentication and disable the default admin account.'
+      });
+    }
+
+    return {
+      vendor: 'pfSense',
+      metaLine: filterRules.length + ' firewall rules reviewed · ' + findings.length + ' findings',
+      statLabel: 'Rules',
+      statValue: filterRules.length,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
+  // --- UniFi Network JSON Analyzer (100% offline) ---
+  function analyzeUniFi(jsonText) {
+    let data;
+    try {
+      data = JSON.parse(jsonText);
+    } catch (e) {
+      return { error: 'Invalid JSON: ' + e.message };
+    }
+    if (!data || typeof data !== 'object') {
+      return { error: 'Unrecognized UniFi JSON export.' };
+    }
+    const items = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
+    const wlans = Array.isArray(data.wlanconf) ? data.wlanconf : items.filter((x) => x && ('wpa_mode' in x || 'security' in x) && 'name' in x);
+    const networks = Array.isArray(data.networkconf) ? data.networkconf : items.filter((x) => x && ('purpose' in x || 'is_guest' in x));
+    const portForwards = Array.isArray(data.port_forward) ? data.port_forward : items.filter((x) => x && 'dst_port' in x && 'fwd_port' in x);
+    const settings = data.setting || data.settings || {};
+    const findings = [];
+
+    // 1. Device SSH enabled / password auth
+    const mgmt = data.mgmt || settings.mgmt || items.find((x) => x && (x.key === 'mgmt' || 'x_ssh_enabled' in x));
+    if (mgmt && (mgmt.x_ssh_enabled === true || mgmt.ssh_enabled === true)) {
+      if (mgmt.x_ssh_auth_password_enabled !== false) {
+        findings.push({
+          severity: 'high',
+          id: 'UFI-001',
+          title: 'Device SSH enabled with password authentication',
+          detail: 'Managed UniFi devices allow SSH login using passwords instead of key-only auth.',
+          recommendation: 'Disable device SSH when not needed, or enforce SSH key-only authentication.'
+        });
+      }
+    }
+
+    // 2. Legacy WPA/WEP or open Wi-Fi
+    wlans.forEach((w) => {
+      if (w.enabled === false) return;
+      const sec = String(w.security || '').toLowerCase();
+      const wpa = String(w.wpa_mode || '').toLowerCase();
+      const enc = String(w.wpa_enc || '').toLowerCase();
+      if (sec === 'open' || sec === 'wep') {
+        findings.push({
+          severity: 'high',
+          id: 'UFI-002',
+          title: 'Open or WEP wireless network enabled',
+          detail: 'SSID "' + String(w.name || 'unnamed') + '" uses ' + sec.toUpperCase() + ' security.',
+          recommendation: 'Upgrade to WPA2-AES or WPA3, or isolate open guest access behind a captive portal and VLAN.'
+        });
+      } else if (wpa === 'wpa1' || wpa === 'wpa' || enc === 'tkip') {
+        findings.push({
+          severity: 'high',
+          id: 'UFI-003',
+          title: 'Legacy WPA1/TKIP wireless encryption enabled',
+          detail: 'SSID "' + String(w.name || 'unnamed') + '" allows deprecated WPA1 or TKIP.',
+          recommendation: 'Enforce WPA2-CCMP (AES) or WPA3-SAE.'
+        });
+      }
+      if (w.is_guest && w.l2_isolation !== true) {
+        findings.push({
+          severity: 'medium',
+          id: 'UFI-004',
+          title: 'Guest Wi-Fi lacks client (L2) isolation',
+          detail: 'SSID "' + String(w.name || 'unnamed') + '" is marked as guest without L2 isolation.',
+          recommendation: 'Enable client isolation on guest SSIDs to block lateral traffic between guests.'
+        });
+      }
+    });
+
+    // 3. Guest network isolation missing on networkconf
+    networks.forEach((n) => {
+      if (n.purpose === 'guest' && n.isolation_enabled === false) {
+        findings.push({
+          severity: 'medium',
+          id: 'UFI-004',
+          title: 'Guest VLAN network isolation is disabled',
+          detail: 'Network "' + String(n.name || 'guest') + '" lacks explicit network isolation.',
+          recommendation: 'Enable isolation to block traffic from guest subnets to corporate VLANs.'
+        });
+      }
+    });
+
+    // 4. Overly permissive port forwards
+    const riskyPorts = new Set(['22', '23', '445', '3389', '8080', '8443']);
+    portForwards.forEach((pf) => {
+      if (pf.enabled === false) return;
+      const src = String(pf.src || 'any').toLowerCase();
+      const port = String(pf.dst_port || pf.fwd_port || '').trim();
+      if ((src === 'any' || src === '0.0.0.0/0' || !src) && riskyPorts.has(port)) {
+        findings.push({
+          severity: 'high',
+          id: 'UFI-005',
+          title: 'Risky WAN port forward exposed to any source',
+          detail: 'Port forward "' + String(pf.name || port) + '" exposes port ' + port + ' to the entire internet.',
+          recommendation: 'Remove direct admin/SMB/RDP port forwards and place access behind a VPN.'
+        });
+      }
+    });
+
+    // 5. SNMPv1/v2c public/private
+    const snmp = data.snmp || settings.snmp || items.find((x) => x && (x.key === 'snmp' || 'community' in x));
+    if (snmp && (snmp.enabled !== false)) {
+      const comm = String(snmp.community || '').toLowerCase();
+      if (comm === 'public' || comm === 'private') {
+        findings.push({
+          severity: 'high',
+          id: 'UFI-006',
+          title: 'SNMP uses default community string',
+          detail: 'SNMP is configured with the default "' + comm + '" community string.',
+          recommendation: 'Migrate to SNMPv3 with authentication and privacy, or replace default community strings.'
+        });
+      }
+    }
+
+    // 6. Auto-backup disabled
+    const autobackup = data.autobackup || settings.autobackup || items.find((x) => x && (x.key === 'super_autobackup' || 'autobackup_enabled' in x));
+    if (autobackup && autobackup.autobackup_enabled === false) {
+      findings.push({
+        severity: 'medium',
+        id: 'UFI-007',
+        title: 'Automatic controller backups are disabled',
+        detail: 'Scheduled controller backups are turned off in this export.',
+        recommendation: 'Enable scheduled encrypted backups and store copies off-host.'
+      });
+    }
+
+    const totalObjects = wlans.length + networks.length + portForwards.length + items.length;
+    return {
+      vendor: 'UniFi',
+      metaLine: totalObjects + ' objects reviewed · ' + findings.length + ' findings',
+      statLabel: 'Objects',
+      statValue: totalObjects,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
+  // --- Cisco IOS / IOS-XE / ASA running-config Analyzer (100% offline) ---
+  function analyzeCisco(text) {
+    if (!text || !text.trim()) {
+      return { error: 'Empty file: expected a Cisco IOS, IOS-XE, or ASA running-config.' };
+    }
+    const lines = text.split(/\r?\n/);
+    const findings = [];
+    let hasServicePwEnc = false;
+    let hasSshV2 = false;
+    let hasRemoteLogging = false;
+    let hasNtp = false;
+    let hasHttpServer = false;
+    let noHttpServer = false;
+    let telnetInVty = false;
+    let weakPwFound = false;
+    let weakEnablePw = false;
+    let weakSnmp = [];
+    let anyAnyAcls = [];
+    let inVty = false;
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i];
+      const line = raw.trim();
+      if (!line || line.startsWith('!')) continue;
+      const lower = line.toLowerCase();
+
+      if (lower.startsWith('line vty')) {
+        inVty = true;
+        continue;
+      }
+      if (!raw.startsWith(' ') && !raw.startsWith('\t') && inVty) {
+        inVty = false;
+      }
+      if (inVty && (lower.includes('transport input telnet') || lower.includes('transport input all'))) {
+        telnetInVty = true;
+      }
+      if (lower === 'ip http server') hasHttpServer = true;
+      if (lower === 'no ip http server') noHttpServer = true;
+      if (lower === 'service password-encryption') hasServicePwEnc = true;
+      if (lower.startsWith('ip ssh version 2')) hasSshV2 = true;
+      if (lower.startsWith('logging host ') || /^logging\s+\d/.test(lower)) hasRemoteLogging = true;
+      if (lower.startsWith('ntp server ')) hasNtp = true;
+      if (/\bpassword\s+[07]\s+\S+/i.test(line)) weakPwFound = true;
+      if (/^enable\s+password\b/i.test(line)) weakEnablePw = true;
+
+      if (lower.startsWith('snmp-server community ')) {
+        const parts = line.split(/\s+/);
+        const comm = (parts[2] || '').toLowerCase();
+        const mode = (parts[3] || '').toUpperCase();
+        if (comm === 'public' || comm === 'private' || mode === 'RW') {
+          weakSnmp.push(mode === 'RW' ? 'RW community' : 'default community');
+        }
+      }
+
+      if (/^(?:access-list\s+\S+\s+)?permit\s+ip\s+any\s+any\b/i.test(line) && !lower.includes('log')) {
+        anyAnyAcls.push(i + 1);
+      }
+    }
+
+    if (telnetInVty) {
+      findings.push({
+        severity: 'high',
+        id: 'CSC-001',
+        title: 'Telnet permitted on VTY management lines',
+        detail: 'VTY configuration includes "transport input telnet" or "all".',
+        recommendation: 'Restrict VTY lines to SSH only ("transport input ssh").'
+      });
+    }
+    if (hasHttpServer && !noHttpServer) {
+      findings.push({
+        severity: 'high',
+        id: 'CSC-002',
+        title: 'Unencrypted HTTP management server enabled',
+        detail: '"ip http server" exposes management over plaintext HTTP.',
+        recommendation: 'Disable plaintext HTTP ("no ip http server") and use HTTPS only if required.'
+      });
+    }
+    if (weakPwFound || weakEnablePw) {
+      findings.push({
+        severity: 'high',
+        id: 'CSC-003',
+        title: 'Cleartext or weak type-7/enable password present',
+        detail: 'Configuration contains password 0/7 or legacy "enable password" entries.',
+        recommendation: 'Replace with scrypt/PBKDF2 hashed secrets ("enable secret" / "username ... secret").'
+      });
+    }
+    if (!hasServicePwEnc) {
+      findings.push({
+        severity: 'medium',
+        id: 'CSC-004',
+        title: 'service password-encryption is missing',
+        detail: 'Local passwords may be stored in plaintext without encryption enabled.',
+        recommendation: 'Enable "service password-encryption" and prefer algorithm-type scrypt secrets.'
+      });
+    }
+    if (weakSnmp.length) {
+      findings.push({
+        severity: 'high',
+        id: 'CSC-005',
+        title: 'Insecure SNMPv1/v2c community configured',
+        detail: 'Found ' + weakSnmp.length + ' weak or read-write SNMP community definition(s).',
+        recommendation: 'Disable SNMPv1/v2c default/RW communities and migrate to SNMPv3 authPriv.'
+      });
+    }
+    if (!hasSshV2) {
+      findings.push({
+        severity: 'medium',
+        id: 'CSC-006',
+        title: 'SSH version 2 is not explicitly enforced',
+        detail: 'Missing "ip ssh version 2" allows legacy SSHv1 fallback if supported.',
+        recommendation: 'Add "ip ssh version 2" and remove legacy ciphers.'
+      });
+    }
+    if (!hasRemoteLogging) {
+      findings.push({
+        severity: 'medium',
+        id: 'CSC-007',
+        title: 'No remote syslog server configured',
+        detail: 'Missing "logging host" means logs are lost on reboot or compromise.',
+        recommendation: 'Forward logs to a central syslog collector or SIEM.'
+      });
+    }
+    if (!hasNtp) {
+      findings.push({
+        severity: 'low',
+        id: 'CSC-008',
+        title: 'No NTP server configured',
+        detail: 'Missing "ntp server" causes clock drift that undermines log correlation and certificates.',
+        recommendation: 'Configure at least two authenticated NTP servers.'
+      });
+    }
+    if (anyAnyAcls.length) {
+      findings.push({
+        severity: 'high',
+        id: 'CSC-009',
+        title: 'Overly permissive "permit ip any any" ACL rule(s)',
+        detail: 'Found ' + anyAnyAcls.length + ' unlogged permit-all ACL line(s).',
+        recommendation: 'Scope ACLs to least-privilege subnets, protocols, and ports with logging enabled.'
+      });
+    }
+
+    return {
+      vendor: 'Cisco',
+      metaLine: lines.length + ' config lines reviewed · ' + findings.length + ' findings',
+      statLabel: 'Lines',
+      statValue: lines.length,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
+  // --- Active Directory GPO XML Analyzer (Get-GPOReport, pure-JS XML) ---
+  function analyzeADGPO(xmlText) {
+    const doc = parseXmlTree(xmlText);
+    if (!doc) return { error: 'Invalid XML: could not parse Active Directory GPO report.' };
+    const gpoRoot = xmlQuery(doc, 'GPO') || xmlQuery(doc, 'GPOReport > GPO') || xmlQuery(doc, 'GPOReport');
+    if (!gpoRoot) return { error: 'Unrecognized XML structure: expected <GPO> or <GPOReport> root.' };
+    const findings = [];
+    const lowerText = xmlText.toLowerCase();
+
+    // Helper: collect <KeyName> / <Name> -> numeric/string value pairs from SecurityOptions, Account, and Registry
+    const kv = new Map();
+    const recordKv = (name, val) => {
+      if (!name) return;
+      const k = String(name).trim().toLowerCase();
+      const v = String(val ?? '').trim();
+      if (k) kv.set(k, v);
+    };
+
+    const walk = (node) => {
+      if (!node || !node.children) return;
+      const nameNode = xmlQuery(node, 'Name') || xmlQuery(node, 'KeyName');
+      const valNode = xmlQuery(node, 'SettingNumber') || xmlQuery(node, 'SettingBoolean') || xmlQuery(node, 'SettingString') || xmlQuery(node, 'Value > Number') || xmlQuery(node, 'Value > String') || xmlQuery(node, 'State');
+      if (nameNode && valNode) recordKv(nameNode.text, valNode.text);
+      for (const ch of node.children) walk(ch);
+    };
+    walk(gpoRoot);
+
+    const getVal = (substrs) => {
+      for (const [k, v] of kv.entries()) {
+        if (substrs.some((s) => k.includes(s))) return v;
+      }
+      return null;
+    };
+
+    // 1. SMBv1 enabled or SMB signing not required
+    const smb1 = getVal(['smb1']);
+    const smbSign = getVal(['requiresecuritysignature', 'digitally sign communications (always)']);
+    if (smb1 === '1' || smb1 === 'true') {
+      findings.push({
+        severity: 'high',
+        id: 'GPO-001',
+        title: 'SMBv1 protocol is enabled',
+        detail: 'Legacy SMBv1 exposes hosts to wormable exploits and lacks modern signing/encryption.',
+        recommendation: 'Disable SMBv1 across domain clients and servers.'
+      });
+    }
+    if (smbSign === '0' || smbSign === 'false') {
+      findings.push({
+        severity: 'high',
+        id: 'GPO-002',
+        title: 'SMB signing is not required',
+        detail: 'Without required SMB signing, NTLM relay attacks can intercept or alter file-share traffic.',
+        recommendation: 'Require SMB signing on both clients and servers via Group Policy.'
+      });
+    }
+
+    // 2. NTLMv1 / LM compatibility level < 5
+    const lmCompat = getVal(['lmcompatibilitylevel', 'lan manager authentication level']);
+    if (lmCompat !== null && Number(lmCompat) < 5) {
+      findings.push({
+        severity: 'high',
+        id: 'GPO-003',
+        title: 'Weak LM/NTLMv1 authentication level',
+        detail: 'LmCompatibilityLevel is ' + lmCompat + ' (expected 5: Send NTLMv2 response only, refuse LM & NTLM).',
+        recommendation: 'Set LmCompatibilityLevel to 5 to block LM and NTLMv1 authentication.'
+      });
+    }
+
+    // 3. LDAP signing / channel binding
+    const ldapSign = getVal(['ldapserverintegrity', 'ldap server signing']);
+    const ldapCb = getVal(['ldapenforcechannelbinding']);
+    if (ldapSign !== null && Number(ldapSign) < 2) {
+      findings.push({
+        severity: 'high',
+        id: 'GPO-004',
+        title: 'LDAP server signing is not required',
+        detail: 'LDAPServerIntegrity is ' + ldapSign + ' (expected 2: Require signing).',
+        recommendation: 'Enforce LDAP signing (2) to prevent LDAP relay attacks against domain controllers.'
+      });
+    }
+    if (ldapCb !== null && Number(ldapCb) < 2) {
+      findings.push({
+        severity: 'medium',
+        id: 'GPO-005',
+        title: 'LDAP channel binding is not enforced',
+        detail: 'LdapEnforceChannelBinding is ' + ldapCb + ' (expected 2: Always).',
+        recommendation: 'Set LdapEnforceChannelBinding to 2 after verifying client compatibility.'
+      });
+    }
+
+    // 4. Password length, complexity, lockout
+    const minLen = getVal(['minimumpasswordlength']);
+    const complexity = getVal(['passwordcomplexity']);
+    const lockout = getVal(['lockoutbadcount']);
+    if (minLen !== null && Number(minLen) < 12) {
+      findings.push({
+        severity: 'medium',
+        id: 'GPO-006',
+        title: 'Weak minimum password length',
+        detail: 'MinimumPasswordLength is ' + minLen + ' characters (recommended >= 12).',
+        recommendation: 'Raise minimum password length to at least 12 characters (14+ for privileged accounts).'
+      });
+    }
+    if (complexity === '0' || complexity === 'false') {
+      findings.push({
+        severity: 'medium',
+        id: 'GPO-007',
+        title: 'Password complexity requirements disabled',
+        detail: 'PasswordComplexity is set to 0.',
+        recommendation: 'Enable password complexity requirements across the domain policy.'
+      });
+    }
+    if (lockout === '0') {
+      findings.push({
+        severity: 'medium',
+        id: 'GPO-008',
+        title: 'Account lockout threshold is disabled',
+        detail: 'LockoutBadCount is 0, permitting unlimited online password guessing.',
+        recommendation: 'Set a reasonable account lockout threshold (e.g., 5-10 failed attempts).'
+      });
+    }
+
+    // 5. WDigest cleartext caching / WinRM basic or unencrypted
+    const wdigest = getVal(['uselogoncredential']);
+    const winrmBasic = getVal(['allowbasic']);
+    const winrmUnenc = getVal(['allowunencryptedtraffic']);
+    if (wdigest === '1' || winrmBasic === '1' || winrmUnenc === '1') {
+      findings.push({
+        severity: 'high',
+        id: 'GPO-009',
+        title: 'Cleartext credential caching or insecure WinRM enabled',
+        detail: 'Detected WDigest UseLogonCredential=1 or WinRM basic/unencrypted traffic enabled.',
+        recommendation: 'Disable WDigest credential caching (0) and block WinRM basic/unencrypted traffic.'
+      });
+    }
+
+    // 6. LLMNR / Print Spooler hardening
+    const llmnr = getVal(['enablemulticast']);
+    if (llmnr === '1' || lowerText.includes('spooler') && lowerText.includes('<startuptype>automatic</startuptype>')) {
+      findings.push({
+        severity: 'medium',
+        id: 'GPO-010',
+        title: 'LLMNR or Print Spooler attack surface exposed',
+        detail: 'LLMNR multicast name resolution or automatic Print Spooler startup is enabled.',
+        recommendation: 'Disable LLMNR and disable Print Spooler on servers that do not print.'
+      });
+    }
+
+    return {
+      vendor: 'AD GPO',
+      metaLine: kv.size + ' policy settings reviewed · ' + findings.length + ' findings',
+      statLabel: 'Settings',
+      statValue: kv.size,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
+  // --- Palo Alto PAN-OS running-config.xml Analyzer (pure-JS XML, 100% offline) ---
+  function analyzePANOS(xmlText) {
+    const doc = parseXmlTree(xmlText);
+    if (!doc) return { error: 'Invalid XML: could not parse PAN-OS running-config.xml.' };
+    const root = xmlQuery(doc, 'config');
+    if (!root) return { error: 'Unrecognized XML structure: expected <config> root element.' };
+    const findings = [];
+
+    const memberValues = (node) => xmlQueryAll(node, 'member').map((m) => (m.text || '').trim().toLowerCase());
+    const secRules = xmlQueryAll(root, 'devices > entry > vsys > entry > rulebase > security > rules > entry');
+    let anyAnyCount = 0;
+    let noProfileCount = 0;
+    let noLogEndCount = 0;
+
+    secRules.forEach((rule) => {
+      if ((xmlQuery(rule, 'disabled')?.text || '').trim().toLowerCase() === 'yes') return;
+      const action = (xmlQuery(rule, 'action')?.text || '').trim().toLowerCase();
+      if (action !== 'allow') return;
+      const srcs = memberValues(xmlQuery(rule, 'source'));
+      const dsts = memberValues(xmlQuery(rule, 'destination'));
+      const apps = memberValues(xmlQuery(rule, 'application'));
+      if (srcs.includes('any') && dsts.includes('any') && apps.includes('any')) anyAnyCount++;
+      const hasGroup = xmlQueryAll(rule, 'profile-setting > group > member').length > 0;
+      const hasProfiles = !!xmlQuery(rule, 'profile-setting > profiles');
+      if (!hasGroup && !hasProfiles) noProfileCount++;
+      const logEnd = (xmlQuery(rule, 'log-end')?.text || '').trim().toLowerCase();
+      if (logEnd !== 'yes') noLogEndCount++;
+    });
+
+    if (anyAnyCount > 0) {
+      findings.push({
+        severity: 'high',
+        id: 'PAN-001',
+        title: 'Any-to-any allow security rule(s) detected',
+        detail: anyAnyCount + ' enabled allow rule(s) permit source=any, destination=any, application=any.',
+        recommendation: 'Restrict rules to explicit zones, addresses, and App-ID applications.'
+      });
+    }
+    if (noProfileCount > 0) {
+      findings.push({
+        severity: 'medium',
+        id: 'PAN-002',
+        title: 'Allow rule(s) missing security profile group',
+        detail: noProfileCount + ' enabled allow rule(s) have no threat/URL/antivirus profile attached.',
+        recommendation: 'Attach a standard Security Profile Group to all allow rules.'
+      });
+    }
+    if (noLogEndCount > 0) {
+      findings.push({
+        severity: 'low',
+        id: 'PAN-003',
+        title: 'Allow rule(s) missing log-at-session-end',
+        detail: noLogEndCount + ' enabled allow rule(s) do not log session end events.',
+        recommendation: 'Enable log-end=yes and attach a log forwarding profile for incident visibility.'
+      });
+    }
+
+    const sys = xmlQuery(root, 'devices > entry > deviceconfig > system');
+    if (sys) {
+      const disHttp = (xmlQuery(sys, 'service > disable-http')?.text || '').trim().toLowerCase();
+      const disTelnet = (xmlQuery(sys, 'service > disable-telnet')?.text || '').trim().toLowerCase();
+      if (disHttp !== 'yes' || disTelnet !== 'yes') {
+        findings.push({
+          severity: 'high',
+          id: 'PAN-004',
+          title: 'Management interface permits HTTP or Telnet',
+          detail: 'Plaintext management services (HTTP and/or Telnet) are not disabled.',
+          recommendation: 'Set disable-http=yes and disable-telnet=yes on the management interface.'
+        });
+      }
+      const permIps = xmlQueryAll(sys, 'permitted-ip > entry').map((e) => (e.text || '').trim());
+      const mgmtOpen = permIps.length === 0 || permIps.includes('0.0.0.0/0');
+      if (mgmtOpen) {
+        findings.push({
+          severity: 'high',
+          id: 'PAN-005',
+          title: 'Management permitted-ip list is unrestricted',
+          detail: permIps.length === 0 ? 'No management permitted-ip allowlist is defined.' : 'Management permitted-ip allows 0.0.0.0/0.',
+          recommendation: 'Restrict management access to dedicated administrator jump-host subnets.'
+        });
+      }
+    }
+
+    const weakCryptoRe = /\b(?:des|3des|md5|sha1|group1|group2|tls1-0|tls1-1)\b/i;
+    const cryptoText = xmlQueryAll(root, 'devices > entry > network > ike > crypto-profiles > ike-crypto-profiles > entry')
+      .map((e) => (xmlQuery(e, 'encryption')?.children || []).map((c) => c.text).join(' ') + ' ' + (xmlQuery(e, 'hash')?.children || []).map((c) => c.text).join(' ') + ' ' + (xmlQuery(e, 'dh-group')?.children || []).map((c) => c.text).join(' '))
+      .join(' ');
+    const tlsText = xmlQueryAll(root, 'shared > ssl-tls-service-profile > entry > protocol-settings')
+      .map((e) => (xmlQuery(e, 'min-version')?.text || '')).join(' ');
+    if (weakCryptoRe.test(cryptoText) || weakCryptoRe.test(tlsText)) {
+      findings.push({
+        severity: 'high',
+        id: 'PAN-006',
+        title: 'Weak IKE or TLS crypto profile configured',
+        detail: 'Detected deprecated cipher, hash, DH group, or TLS 1.0/1.1 minimum version.',
+        recommendation: 'Enforce AES-256-GCM / SHA-256+ / DH group 14+ and TLS 1.2+ minimum.'
+      });
+    }
+
+    const hasSyslog = xmlQueryAll(root, 'shared > log-settings > syslog > entry').length > 0 ||
+                      xmlQueryAll(root, 'devices > entry > vsys > entry > log-settings > syslog > entry').length > 0;
+    if (!hasSyslog) {
+      findings.push({
+        severity: 'medium',
+        id: 'PAN-007',
+        title: 'No syslog log forwarding configured',
+        detail: 'No syslog server profile was detected for forwarding firewall traffic and threat logs.',
+        recommendation: 'Configure a syslog server profile and attach it to a log forwarding profile.'
+      });
+    }
+
+    return {
+      vendor: 'PAN-OS',
+      metaLine: secRules.length + ' security rules reviewed · ' + findings.length + ' findings',
+      statLabel: 'Rules',
+      statValue: secRules.length,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
   root.BesfortAnalyzers = {
     buildCounts,
     sanitizeText,
     countNotChecked,
     detectVendor,
     analyzeOPNsense,
+    analyzePfSense,
     analyzeEntraCA,
+    analyzeUniFi,
     analyzeVeeam,
-    analyzeMikroTik
+    analyzeMikroTik,
+    analyzeCisco,
+    analyzeADGPO,
+    analyzePANOS
   };
 })(typeof self !== 'undefined' ? self : this);

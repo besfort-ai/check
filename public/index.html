@@ -325,25 +325,20 @@
       <canvas class="dots" id="field-canvas" aria-hidden="true"></canvas>
       <h1>Turn off your Wi-Fi.<br />Then check your IT exports.</h1>
       <p class="sub">
-        Supports FortiGate firewalls, OPNsense, Microsoft Entra CA, Veeam, and MikroTik exports. Zero passwords. Zero AI. Zero bytes uploaded.
+        10 offline formats: FortiGate, OPNsense, pfSense, PAN-OS, Cisco, MikroTik, UniFi, Entra CA, AD GPO, and Veeam. Zero passwords. Zero AI. Zero bytes uploaded.
       </p>
 
       <div class="tabs" role="tablist" aria-label="Choose a vendor config format">
-        <button class="tab" role="tab" id="tab-fortigate" aria-selected="true" aria-controls="panel-checker" data-vendor="fortigate">
-          FortiGate <span class="tab-ext">.conf</span>
-        </button>
-        <button class="tab" role="tab" id="tab-opnsense" aria-selected="false" aria-controls="panel-checker" data-vendor="opnsense" tabindex="-1">
-          OPNsense <span class="tab-ext">.xml</span>
-        </button>
-        <button class="tab" role="tab" id="tab-entra" aria-selected="false" aria-controls="panel-checker" data-vendor="entra" tabindex="-1">
-          Entra CA <span class="tab-ext">.json</span>
-        </button>
-        <button class="tab" role="tab" id="tab-veeam" aria-selected="false" aria-controls="panel-checker" data-vendor="veeam" tabindex="-1">
-          Veeam <span class="tab-ext">.json</span>
-        </button>
-        <button class="tab" role="tab" id="tab-mikrotik" aria-selected="false" aria-controls="panel-checker" data-vendor="mikrotik" tabindex="-1">
-          MikroTik <span class="tab-ext">.rsc</span>
-        </button>
+        <button class="tab" role="tab" id="tab-fortigate" aria-selected="true" aria-controls="panel-checker" data-vendor="fortigate">FortiGate <span class="tab-ext">.conf</span></button>
+        <button class="tab" role="tab" id="tab-opnsense" aria-selected="false" aria-controls="panel-checker" data-vendor="opnsense" tabindex="-1">OPNsense <span class="tab-ext">.xml</span></button>
+        <button class="tab" role="tab" id="tab-pfsense" aria-selected="false" aria-controls="panel-checker" data-vendor="pfsense" tabindex="-1">pfSense <span class="tab-ext">.xml</span></button>
+        <button class="tab" role="tab" id="tab-panos" aria-selected="false" aria-controls="panel-checker" data-vendor="panos" tabindex="-1">PAN-OS <span class="tab-ext">.xml</span></button>
+        <button class="tab" role="tab" id="tab-cisco" aria-selected="false" aria-controls="panel-checker" data-vendor="cisco" tabindex="-1">Cisco <span class="tab-ext">.cfg</span></button>
+        <button class="tab" role="tab" id="tab-mikrotik" aria-selected="false" aria-controls="panel-checker" data-vendor="mikrotik" tabindex="-1">MikroTik <span class="tab-ext">.rsc</span></button>
+        <button class="tab" role="tab" id="tab-unifi" aria-selected="false" aria-controls="panel-checker" data-vendor="unifi" tabindex="-1">UniFi <span class="tab-ext">.json</span></button>
+        <button class="tab" role="tab" id="tab-entra" aria-selected="false" aria-controls="panel-checker" data-vendor="entra" tabindex="-1">Entra CA <span class="tab-ext">.json</span></button>
+        <button class="tab" role="tab" id="tab-adgpo" aria-selected="false" aria-controls="panel-checker" data-vendor="adgpo" tabindex="-1">AD GPO <span class="tab-ext">.xml</span></button>
+        <button class="tab" role="tab" id="tab-veeam" aria-selected="false" aria-controls="panel-checker" data-vendor="veeam" tabindex="-1">Veeam <span class="tab-ext">.json</span></button>
       </div>
 
       <div id="panel-checker" role="tabpanel" aria-labelledby="tab-fortigate">
@@ -708,6 +703,120 @@ set allowed-interface-list=all
 set allowed-interface-list=all
 `
       }
+,
+      pfsense: {
+        name: 'sample-pfsense.xml',
+        content: `<?xml version="1.0"?>
+<pfsense>
+  <system>
+    <webgui><protocol>http</protocol><interfaces>wan</interfaces><port>80</port></webgui>
+    <ssh><enable>enabled</enable></ssh>
+    <user><name>admin</name></user>
+  </system>
+  <interfaces><wan><if>em0</if></wan></interfaces>
+  <filter>
+    <rule><type>pass</type><interface>wan</interface><source><any/></source><destination><any/></destination></rule>
+  </filter>
+  <openvpn><openvpn-server><crypto>BF-CBC</crypto><digest>SHA1</digest></openvpn-server></openvpn>
+</pfsense>`
+      },
+      panos: {
+        name: 'sample-panos-running-config.xml',
+        content: `<?xml version="1.0"?>
+<config>
+  <devices>
+    <entry name="localhost.localdomain">
+      <deviceconfig>
+        <system>
+          <service><disable-http>no</disable-http><disable-telnet>no</disable-telnet></service>
+          <permitted-ip><entry name="0.0.0.0/0"/></permitted-ip>
+        </system>
+      </deviceconfig>
+      <network>
+        <ike><crypto-profiles><ike-crypto-profiles>
+          <entry name="legacy-ike"><encryption><member>3des</member></encryption><hash><member>sha1</member></hash><dh-group><member>group2</member></dh-group></entry>
+        </ike-crypto-profiles></crypto-profiles></ike>
+      </network>
+      <vsys>
+        <entry name="vsys1">
+          <rulebase>
+            <security><rules>
+              <entry name="allow-any">
+                <source><member>any</member></source>
+                <destination><member>any</member></destination>
+                <application><member>any</member></application>
+                <action>allow</action>
+                <log-end>no</log-end>
+              </entry>
+            </rules></security>
+          </rulebase>
+        </entry>
+      </vsys>
+    </entry>
+  </devices>
+</config>`
+      },
+      cisco: {
+        name: 'sample-cisco-ios.cfg',
+        content: `version 15.2
+hostname edge-rtr-01
+!
+enable password 7 0822455D0A16
+username admin password 0 example-secret
+!
+interface GigabitEthernet0/0
+ ip address 192.0.2.1 255.255.255.0
+!
+ip http server
+snmp-server community public RW
+!
+access-list 101 permit ip any any
+!
+line vty 0 4
+ transport input telnet
+!`
+      },
+      unifi: {
+        name: 'sample-unifi-export.json',
+        content: JSON.stringify({
+          mgmt: { x_ssh_enabled: true, x_ssh_auth_password_enabled: true },
+          snmp: { enabled: true, community: 'public' },
+          autobackup: { autobackup_enabled: false },
+          wlanconf: [
+            { name: 'Corp-Legacy', enabled: true, security: 'wpapsk', wpa_mode: 'wpa1', wpa_enc: 'tkip', is_guest: false },
+            { name: 'Guest-Open', enabled: true, security: 'open', is_guest: true, l2_isolation: false }
+          ],
+          networkconf: [
+            { name: 'Guest-VLAN', purpose: 'guest', isolation_enabled: false }
+          ],
+          port_forward: [
+            { name: 'Remote-RDP', enabled: true, src: 'any', dst_port: '3389', fwd_port: '3389' }
+          ]
+        }, null, 2)
+      },
+      adgpo: {
+        name: 'sample-ad-gpo-report.xml',
+        content: `<?xml version="1.0"?>
+<GPO xmlns="http://www.microsoft.com/GroupPolicy/Settings">
+  <Name>Example-Baseline-GPO</Name>
+  <Computer>
+    <ExtensionData>
+      <Extension>
+        <Account><Name>MinimumPasswordLength</Name><SettingNumber>8</SettingNumber></Account>
+        <Account><Name>PasswordComplexity</Name><SettingBoolean>false</SettingBoolean></Account>
+        <Account><Name>LockoutBadCount</Name><SettingNumber>0</SettingNumber></Account>
+        <SecurityOptions><KeyName>LmCompatibilityLevel</KeyName><SettingNumber>2</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>LDAPServerIntegrity</KeyName><SettingNumber>1</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>LdapEnforceChannelBinding</KeyName><SettingNumber>0</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>RequireSecuritySignature</KeyName><SettingNumber>0</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>SMB1</KeyName><SettingNumber>1</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>UseLogonCredential</KeyName><SettingNumber>1</SettingNumber></SecurityOptions>
+        <SecurityOptions><KeyName>EnableMulticast</KeyName><SettingNumber>1</SettingNumber></SecurityOptions>
+      </Extension>
+    </ExtensionData>
+  </Computer>
+</GPO>`
+      },
     };
 
     const VENDORS = {
@@ -766,6 +875,62 @@ set allowed-interface-list=all
         engineShort: 'Offline RSC',
         cli: 'besfort-check (MikroTik)'
       }
+,
+      pfsense: {
+        label: 'pfSense',
+        ext: '.xml,.txt',
+        desc: 'Checks pfSense config.xml exports for WAN WebGUI/SSH exposure, any-to-any rules, remote syslog, weak VPN crypto, and default admin account.',
+        dropTitle: 'Drop a pfSense <code>config.xml</code> export here',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
+        engineLabel: 'Client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline XML',
+        cli: 'besfort-check (pfSense)'
+      },
+      panos: {
+        label: 'PAN-OS',
+        ext: '.xml,.txt',
+        desc: 'Checks Palo Alto PAN-OS running-config.xml exports for any-to-any allow rules, missing security profiles or logging, management exposure, and weak crypto.',
+        dropTitle: 'Drop a PAN-OS <code>running-config.xml</code> export here',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
+        engineLabel: 'Client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline XML',
+        cli: 'besfort-check (PAN-OS)'
+      },
+      cisco: {
+        label: 'Cisco',
+        ext: '.cfg,.txt,.conf',
+        desc: 'Checks Cisco IOS, IOS-XE, and ASA running-config exports for Telnet/HTTP, weak passwords, insecure SNMP, missing SSHv2/logging/NTP, and permit-any ACLs.',
+        dropTitle: 'Drop a Cisco <code>running-config</code> file here',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
+        engineLabel: 'Client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline CFG',
+        cli: 'besfort-check (Cisco)'
+      },
+      unifi: {
+        label: 'UniFi',
+        ext: '.json',
+        desc: 'Checks UniFi Network JSON exports for SSH password auth, open/WEP/WPA1 Wi-Fi, missing guest isolation, risky port forwards, SNMP, and backups.',
+        dropTitle: 'Drop a UniFi Network <code>.json</code> export here',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
+        engineLabel: 'Client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline JSON',
+        cli: 'besfort-check (UniFi)'
+      },
+      adgpo: {
+        label: 'AD GPO',
+        ext: '.xml,.txt',
+        desc: 'Checks Active Directory Get-GPOReport XML exports for SMBv1/signing, NTLMv1, LDAP signing/channel binding, password/lockout policy, WDigest, and LLMNR.',
+        dropTitle: 'Drop an AD <code>Get-GPOReport</code> XML file here',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
+        engineLabel: 'Client-side offline rules',
+        engineClass: 'preview',
+        engineShort: 'Offline XML',
+        cli: 'besfort-check (AD GPO)'
+      },
     };
 
     const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -1326,7 +1491,7 @@ set allowed-interface-list=all
             entry.text = null;
             const detected = A.detectVendor(entry.name, text);
             if (!detected) {
-              rep = { error: 'Unrecognized export format. Supported: FortiGate, OPNsense, Entra CA, Veeam, MikroTik.' };
+              rep = { error: 'Unrecognized export format. Supported: FortiGate, OPNsense, pfSense, Palo Alto PAN-OS, Cisco, MikroTik, UniFi, Entra CA, AD GPO, Veeam.' };
             } else {
               rep = await scoreSingleText(entry.name, text, detected);
             }
@@ -1457,9 +1622,14 @@ set allowed-interface-list=all
         { name: 'hq-fgt60f-7.4.conf', size: SAMPLES.fortigate.content.length, text: SAMPLES.fortigate.content },
         { name: 'branch-fgt40f-7.2.conf', size: fg2.length, text: fg2 },
         { name: 'edge-opnsense.xml', size: SAMPLES.opnsense.content.length, text: SAMPLES.opnsense.content },
+        { name: 'branch-pfsense.xml', size: SAMPLES.pfsense.content.length, text: SAMPLES.pfsense.content },
+        { name: 'dc-panos.xml', size: SAMPLES.panos.content.length, text: SAMPLES.panos.content },
+        { name: 'core-cisco-ios.cfg', size: SAMPLES.cisco.content.length, text: SAMPLES.cisco.content },
+        { name: 'router-mikrotik.rsc', size: SAMPLES.mikrotik.content.length, text: SAMPLES.mikrotik.content },
+        { name: 'office-unifi.json', size: SAMPLES.unifi.content.length, text: SAMPLES.unifi.content },
         { name: 'tenant-entra-ca.json', size: SAMPLES.entra.content.length, text: SAMPLES.entra.content },
-        { name: 'backup-veeam.json', size: SAMPLES.veeam.content.length, text: SAMPLES.veeam.content },
-        { name: 'router-mikrotik.rsc', size: SAMPLES.mikrotik.content.length, text: SAMPLES.mikrotik.content }
+        { name: 'domain-ad-gpo.xml', size: SAMPLES.adgpo.content.length, text: SAMPLES.adgpo.content },
+        { name: 'backup-veeam.json', size: SAMPLES.veeam.content.length, text: SAMPLES.veeam.content }
       ]);
     });
     document.getElementById('reset-btn').addEventListener('click', () => {
