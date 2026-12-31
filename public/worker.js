@@ -68,7 +68,7 @@ self.onmessage = async function (event) {
       type: 'result',
       id: id,
       name: name,
-      report: { error: 'Unrecognized export format. Supported: FortiGate, OPNsense, Entra CA, Veeam, MikroTik.' }
+      report: { error: 'Unrecognized export format. Supported: FortiGate, OPNsense, pfSense, Palo Alto PAN-OS, Cisco, MikroTik, UniFi, Entra CA, AD GPO, Veeam.' }
     });
     return;
   }
@@ -132,6 +132,46 @@ self.onmessage = async function (event) {
       text = '';
       if (report && !report.error) {
         report.vendorKey = 'opnsense';
+        report.engineShort = 'Offline XML';
+        report.notChecked = 0;
+      }
+    } else if (vendor === 'pfsense') {
+      report = A.analyzePfSense(text);
+      text = '';
+      if (report && !report.error) {
+        report.vendorKey = 'pfsense';
+        report.engineShort = 'Offline XML';
+        report.notChecked = 0;
+      }
+    } else if (vendor === 'unifi') {
+      report = A.analyzeUniFi(text);
+      text = '';
+      if (report && !report.error) {
+        report.vendorKey = 'unifi';
+        report.engineShort = 'Offline JSON';
+        report.notChecked = 0;
+      }
+    } else if (vendor === 'cisco') {
+      report = A.analyzeCisco(text);
+      text = '';
+      if (report && !report.error) {
+        report.vendorKey = 'cisco';
+        report.engineShort = 'Offline CFG';
+        report.notChecked = 0;
+      }
+    } else if (vendor === 'adgpo') {
+      report = A.analyzeADGPO(text);
+      text = '';
+      if (report && !report.error) {
+        report.vendorKey = 'adgpo';
+        report.engineShort = 'Offline XML';
+        report.notChecked = 0;
+      }
+    } else if (vendor === 'panos') {
+      report = A.analyzePANOS(text);
+      text = '';
+      if (report && !report.error) {
+        report.vendorKey = 'panos';
         report.engineShort = 'Offline XML';
         report.notChecked = 0;
       }
