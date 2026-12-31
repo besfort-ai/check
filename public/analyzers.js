@@ -473,14 +473,11 @@
   function parseXmlTree(xmlText) {
     if (typeof xmlText !== 'string' || !xmlText.trim()) return null;
     if (/<!DOCTYPE|<!ENTITY/i.test(xmlText)) return null;
-    const cleaned = xmlText
-      .replace(/<\?xml[\s\S]*?\?>/gi, '')
-      .replace(/<!--[\s\S]*?-->/g, '');
     const root = { tag: '#document', children: [], text: '' };
     const stack = [root];
-    const tokenRe = /<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([A-Za-z_][\w.:-]*)(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>|([^<]+)/g;
+    const tokenRe = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<(\/?)([A-Za-z_][\w.:-]*)(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>|([^<]+)/g;
     let match;
-    while ((match = tokenRe.exec(cleaned)) !== null) {
+    while ((match = tokenRe.exec(xmlText)) !== null) {
       if (match[1] !== undefined) {
         stack[stack.length - 1].text += match[1];
       } else if (match[3] !== undefined) {
