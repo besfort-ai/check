@@ -32,6 +32,8 @@ jobs:
           test -f public/index.html
           test -f public/besfort-check.wasm
           test -f public/wasm_exec.js
+          test -f public/analyzers.js
+          test -f public/worker.js
           test -f public/_headers
           test -f public/favicon.svg
       - name: Deploy to Cloudflare
