@@ -253,6 +253,53 @@
       .hero { border-radius: 18px; }
       .tab { flex: 1 1 calc(50% - 6px); }
     }
+
+    .progress-wrap { margin-top: 12px; display: none; }
+    .progress-wrap.active { display: block; }
+    .progress-track { height: 6px; border-radius: 999px; background: var(--color-line); overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--color-lime-line); transition: width .15s ease; }
+    .progress-label { font-size: 12px; color: var(--color-mute); margin-top: 6px; font-family: var(--font-mono); }
+
+    #fleet-results { display: none; margin-top: 28px; }
+    .fleet-section { margin-top: 24px; }
+    .fleet-section h2 { font-family: var(--font-display); font-size: 18px; font-weight: 600; margin: 0 0 10px; letter-spacing: -.015em; }
+    .fleet-section-sub { font-size: 13px; color: var(--color-mute); margin: -6px 0 12px; }
+    .fleet-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    .stat.skew { border-color: var(--med); }
+    .worst-list { display: grid; gap: 8px; }
+    .worst-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; background: var(--bg); border: 1px solid var(--color-line); border-radius: 10px; padding: 11px 14px; font-size: 13.5px; cursor: pointer; text-align: left; width: 100%; color: var(--fg); }
+    .worst-item:hover { border-color: var(--color-lime-line); }
+    .worst-count { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--color-mute); }
+    .fleet-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+    .fleet-filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--color-mute); }
+    .fleet-filters select { font-family: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--color-line); background: var(--bg); color: var(--fg); }
+    .matrix-wrap { overflow-x: auto; border: 1px solid var(--color-line); border-radius: 12px; background: var(--bg); }
+    table.matrix { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 600px; }
+    table.matrix th, table.matrix td { padding: 9px 10px; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: middle; }
+    table.matrix thead th { font-size: 11.5px; font-weight: 600; color: var(--color-mute); background: var(--color-paper); white-space: nowrap; }
+    table.matrix th.dev-col, table.matrix td.dev-col { text-align: center; min-width: 82px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+    table.matrix tr.outlier { background: color-mix(in srgb, var(--color-lime) 12%, transparent); }
+    table.matrix tr:last-child td { border-bottom: none; }
+    .cell-hit { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+    .cell-hit.high { background: var(--high); }
+    .cell-hit.medium { background: var(--med); }
+    .cell-hit.low, .cell-hit.info { background: var(--low); }
+    .cell-ok { color: var(--color-mute); opacity: .45; }
+    .cell-na { color: var(--color-mute); opacity: .35; font-size: 11px; }
+    .outlier-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: var(--color-lime); color: #0a0a0a; }
+    .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .device-card { text-align: left; width: 100%; border: 1px solid var(--color-line); border-radius: 10px; background: var(--bg); color: var(--fg); padding: 12px 14px; cursor: pointer; font-family: inherit; }
+    .device-card:hover { border-color: var(--color-lime-line); }
+    .device-card.active { border-color: var(--color-lime-line); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-lime) 45%, transparent); }
+    .device-card .dname { font-weight: 600; font-size: 13.5px; word-break: break-word; }
+    .device-card .dmeta { font-size: 12px; color: var(--color-mute); margin-top: 3px; }
+    .device-card .dcounts { display: flex; gap: 8px; margin-top: 8px; font-size: 11.5px; font-family: var(--font-mono); }
+    .device-card.has-error { border-color: var(--high); }
+    #fleet-device-detail { margin-top: 14px; }
+    .handoff-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--color-line); background: var(--color-paper); font-size: 13px; color: var(--color-mute); }
+    .handoff-bar a { color: var(--fg); text-decoration-color: var(--color-lime-line); text-underline-offset: 3px; }
+    .handoff-dismiss { background: transparent; border: 1px solid var(--color-line); border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; color: var(--color-mute); }
+    .handoff-dismiss:hover { color: var(--fg); border-color: var(--color-mute); }
   </style>
   <script>
     try {
@@ -308,13 +355,18 @@
         <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop a configuration export or click to choose one">
           <strong id="drop-title">Drop a FortiGate <code>.conf</code> backup here</strong>
           <small id="drop-hint">Parsed strictly in browser memory. Refreshing the tab wipes everything.</small>
-          <input id="file" type="file" accept=".conf,.cfg,.txt" hidden />
+          <input id="file" type="file" accept=".conf,.cfg,.txt,.xml,.json,.rsc" multiple hidden />
           <div class="actions">
-            <button type="button" class="primary" id="pick-btn">Choose export file</button>
+            <button type="button" class="primary" id="pick-btn">Choose export file(s)</button>
             <button type="button" id="sample-btn">Load sample</button>
+            <button type="button" id="fleet-sample-btn">Load fleet sample</button>
           </div>
         </div>
         <div id="status">Loading WebAssembly engine…</div>
+        <div id="fleet-progress" class="progress-wrap" aria-live="polite">
+          <div class="progress-track"><div id="fleet-progress-fill" class="progress-fill"></div></div>
+          <div id="fleet-progress-label" class="progress-label"></div>
+        </div>
       </div>
     </section>
 
@@ -329,6 +381,65 @@
       </div>
       <div class="summary" id="summary"></div>
       <div id="findings"></div>
+    </section>
+
+    <section id="fleet-results" aria-live="polite">
+      <div class="toolbar">
+        <div style="font-size:13px;color:var(--color-mute)" id="fleet-meta-line"></div>
+        <div class="toolbar-actions">
+          <button type="button" id="fleet-copy-md">Copy redacted Markdown</button>
+          <a class="btn-link" id="fleet-download-md" download="besfort-fleet-scorecard.md" href="#">Download .md</a>
+          <a class="btn-link" id="fleet-download-csv" download="besfort-fleet-scorecard.csv" href="#">Download .csv</a>
+          <button type="button" id="fleet-reset-btn">Check another</button>
+        </div>
+      </div>
+
+      <div class="fleet-summary" id="fleet-summary"></div>
+
+      <div class="fleet-section" id="fleet-worst-wrap">
+        <h2>Worst 5 issues across fleet</h2>
+        <p class="fleet-section-sub">Ranked by severity, then number of affected devices.</p>
+        <div class="worst-list" id="fleet-worst"></div>
+      </div>
+
+      <div class="fleet-section">
+        <h2>Finding x Device drift matrix</h2>
+        <p class="fleet-section-sub">Rows repeat across devices. Highlighted rows are outliers affecting only part of their vendor group.</p>
+        <div class="fleet-filters">
+          <label>Severity
+            <select id="filter-severity">
+              <option value="all">All</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low / Info</option>
+            </select>
+          </label>
+          <label>Vendor
+            <select id="filter-vendor">
+              <option value="all">All</option>
+            </select>
+          </label>
+          <label>Device
+            <select id="filter-device">
+              <option value="all">All</option>
+            </select>
+          </label>
+          <button type="button" id="filter-clear" style="font-size:12px;padding:6px 10px;">Reset filters</button>
+        </div>
+        <div class="matrix-wrap" id="fleet-matrix"></div>
+      </div>
+
+      <div class="fleet-section">
+        <h2>Per-device drill-down</h2>
+        <p class="fleet-section-sub">Select a device to inspect all findings for that export.</p>
+        <div class="device-grid" id="fleet-devices"></div>
+        <div id="fleet-device-detail"></div>
+      </div>
+
+      <div id="fleet-handoff" class="handoff-bar" hidden>
+        <span id="fleet-handoff-text"></span>
+        <button type="button" class="handoff-dismiss" id="fleet-handoff-dismiss" aria-label="Dismiss message">Dismiss</button>
+      </div>
     </section>
 
     <footer class="site">
@@ -352,7 +463,7 @@
     </footer>
   </div>
 
-  <script src="./wasm_exec.js"></script>
+  <script src="./analyzers.js"></script>
   <script>
     const SAMPLES = {
       fortigate: {
@@ -616,7 +727,7 @@ set allowed-interface-list=all
         ext: '.xml,.txt',
         desc: 'Checks OPNsense config.xml exports for WAN WebGUI exposure, SSH settings, bogons, permissive rules, DNSSEC, and backups.',
         dropTitle: 'Drop an OPNsense <code>config.xml</code> export here',
-        dropHint: 'Parsed locally with browser DOMParser. Zero bytes leave this device.',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
         engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline XML',
@@ -658,10 +769,78 @@ set allowed-interface-list=all
     };
 
     const MAX_FILE_BYTES = 25 * 1024 * 1024;
+    const MAX_FLEET_FILES = 50;
+    const MAX_BATCH_BYTES = 200 * 1024 * 1024;
+    const SEVERITY_RANK = { high: 3, medium: 2, low: 1, info: 0 };
+
+    const A = window.BesfortAnalyzers;
+    const buildCounts = A.buildCounts;
+    const sanitizeText = A.sanitizeText;
+
     let activeVendor = 'fortigate';
     let wasmReady = false;
     let wasmError = '';
     let lastReport = null;
+    let lastFleet = null;
+    let selectedDeviceId = null;
+    let handoffDismissed = false;
+    let fleetFilters = { severity: 'all', vendor: 'all', device: 'all' };
+
+    // Single Web Worker: loads Go WASM once and processes files sequentially.
+    let worker = null;
+    let reqSeq = 0;
+    const pendingReqs = new Map();
+
+    function getWorker() {
+      if (worker) return worker;
+      if (typeof Worker === 'undefined') {
+        wasmError = 'Web Workers are not supported in this browser.';
+        updateIdleStatus();
+        return null;
+      }
+      worker = new Worker('./worker.js');
+      worker.onmessage = (event) => {
+        const msg = event.data || {};
+        if (msg.type === 'ready') {
+          wasmReady = true;
+          wasmError = '';
+          updateIdleStatus();
+        } else if (msg.type === 'wasm-error') {
+          wasmReady = false;
+          wasmError = msg.error || 'Could not load besfort-check.wasm';
+          updateIdleStatus();
+        } else if (msg.type === 'result') {
+          const resolver = pendingReqs.get(msg.id);
+          if (resolver) {
+            pendingReqs.delete(msg.id);
+            resolver(msg);
+          }
+        }
+      };
+      worker.onerror = (err) => {
+        wasmError = 'Worker error: ' + (err && err.message ? err.message : 'failed to start');
+        pendingReqs.forEach((resolver) => resolver({ type: 'result', report: { error: wasmError } }));
+        pendingReqs.clear();
+        updateIdleStatus();
+      };
+      worker.postMessage({ type: 'init' });
+      return worker;
+    }
+
+    function runInWorker(name, text, vendor) {
+      return new Promise((resolve) => {
+        const w = getWorker();
+        if (!w) {
+          resolve({ error: wasmError || 'Web Worker unavailable.' });
+          return;
+        }
+        const id = ++reqSeq;
+        pendingReqs.set(id, (msg) => {
+          resolve(msg.report || { error: 'No report returned.' });
+        });
+        w.postMessage({ type: 'check', id, name, text, vendor });
+      });
+    }
 
     function updateNet() {
       updateIdleStatus();
@@ -669,18 +848,7 @@ set allowed-interface-list=all
     window.addEventListener('online', updateNet);
     window.addEventListener('offline', updateNet);
 
-    const go = new Go();
-    WebAssembly.instantiateStreaming(fetch('./besfort-check.wasm'), go.importObject)
-      .then((res) => {
-        go.run(res.instance);
-        wasmReady = typeof window.besfortCheckBackup === 'function';
-        if (!wasmReady) wasmError = 'WASM loaded, but entrypoint was missing.';
-        updateIdleStatus();
-      })
-      .catch((err) => {
-        wasmError = 'Could not load besfort-check.wasm: ' + err.message;
-        updateIdleStatus();
-      });
+    getWorker();
 
     function updateIdleStatus() {
       const status = document.getElementById('status');
@@ -690,14 +858,14 @@ set allowed-interface-list=all
       }
       if (activeVendor === 'fortigate') {
         if (wasmReady) {
-          status.textContent = 'Ready in browser memory. Disconnect Wi-Fi before picking a file to verify.';
+          status.textContent = 'Ready in browser memory. Drop 1 file or 2-50 exports for Fleet Review.';
         } else if (wasmError) {
           status.textContent = wasmError;
         } else {
           status.textContent = 'Loading WebAssembly engine…';
         }
       } else {
-        status.textContent = 'Ready in browser memory. Disconnect Wi-Fi before picking a file to verify.';
+        status.textContent = 'Ready in browser memory. Drop 1 file or 2-50 exports for Fleet Review.';
       }
     }
 
@@ -705,588 +873,72 @@ set allowed-interface-list=all
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
-    function buildCounts(findings) {
-      const counts = { high: 0, medium: 0, low: 0, info: 0 };
-      findings.forEach(f => {
-        const s = (f.severity || 'info').toLowerCase();
-        if (s === 'high') counts.high++;
-        else if (s === 'medium') counts.medium++;
-        else if (s === 'low') counts.low++;
-        else counts.info++;
-      });
-      return counts;
+    function renderFindingCards(findings) {
+      if (!findings || !findings.length) {
+        return '<div class="finding"><strong>No issues flagged by these checks.</strong></div>';
+      }
+      return findings.map(f => {
+        const sev = (f.severity || 'info').toLowerCase();
+        const where = f.policy_id ? ('Policy #' + f.policy_id) : (f.interface ? ('Interface ' + f.interface) : '');
+        return '<div class="finding">' +
+          '<div class="finding-head">' +
+            '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span>' +
+            '<span class="fid">' + esc(f.id || f.rule || '') + '</span>' +
+            '<span class="ftitle">' + esc(f.title || '') + '</span>' +
+          '</div>' +
+          (where || f.detail ? '<div class="fmeta">' + esc([where, f.detail].filter(Boolean).join(': ')) + '</div>' : '') +
+          (f.recommendation ? '<div class="frec"><strong>Fix:</strong> ' + esc(f.recommendation) + '</div>' : '') +
+        '</div>';
+      }).join('');
     }
 
-    // --- OPNsense XML Analyzer (100% offline DOMParser) ---
-    function analyzeOPNsense(xmlText) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xmlText, 'application/xml');
-      if (doc.querySelector('parsererror')) {
-        return { error: 'Invalid XML: could not parse OPNsense config.xml.' };
+    function setProgress(active, current, total, label) {
+      const wrap = document.getElementById('fleet-progress');
+      const fill = document.getElementById('fleet-progress-fill');
+      const text = document.getElementById('fleet-progress-label');
+      if (!active) {
+        wrap.classList.remove('active');
+        fill.style.width = '0%';
+        text.textContent = '';
+        return;
       }
-      const root = doc.querySelector('opnsense') || doc.querySelector('pfsense');
-      if (!root) {
-        return { error: 'Unrecognized XML structure: expected <opnsense> root element.' };
-      }
-      const textOf = (sel) => (root.querySelector(sel)?.textContent || '').trim();
-      const findings = [];
-
-      // 1. WAN WebGUI exposure & HTTP protocol
-      const webProto = textOf('system > webgui > protocol').toLowerCase();
-      const webIfs = textOf('system > webgui > interfaces').toLowerCase();
-      if (webProto === 'http') {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-001',
-          title: 'WebGUI uses unencrypted HTTP',
-          detail: 'Management interface is configured for plaintext HTTP instead of HTTPS.',
-          recommendation: 'Switch System → Settings → Administration → Protocol to HTTPS.'
-        });
-      }
-      const filterRules = Array.from(root.querySelectorAll('filter > rule'));
-      const wanGuiRule = filterRules.some(r => {
-        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
-        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
-        const dstPort = (r.querySelector('destination > port')?.textContent || '');
-        const webPort = textOf('system > webgui > port') || (webProto === 'http' ? '80' : '443');
-        return type === 'pass' && iface.includes('wan') && (dstPort === webPort || dstPort === '443' || dstPort === '8443');
-      });
-      if (webIfs.includes('wan') || wanGuiRule) {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-002',
-          title: 'WebGUI exposed on WAN interface',
-          detail: 'Firewall rules or interface bindings allow reaching the management UI from WAN.',
-          recommendation: 'Restrict WebGUI to LAN/VPN management interfaces and remove WAN pass rules targeting the GUI port.'
-        });
-      }
-
-      // 2. SSH root/password login
-      const sshEnabled = textOf('system > ssh > enabled');
-      const permitRoot = textOf('system > ssh > permitrootlogin');
-      const passAuth = textOf('system > ssh > passwordauth');
-      if (sshEnabled && permitRoot === '1') {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-003',
-          title: 'SSH root login is enabled',
-          detail: 'Direct root SSH access increases brute-force and lateral-movement risk.',
-          recommendation: 'Disable "Permit root user login" under System → Settings → Administration → Secure Shell.'
-        });
-      }
-      if (sshEnabled && passAuth === '1') {
-        findings.push({
-          severity: 'medium',
-          id: 'OPN-004',
-          title: 'SSH password authentication is enabled',
-          detail: 'SSH accepts passwords instead of enforcing key-only authentication.',
-          recommendation: 'Disable password login and require SSH public keys for admin accounts.'
-        });
-      }
-
-      // 3. WAN blockpriv / blockbogons
-      const wan = root.querySelector('interfaces > wan');
-      if (wan) {
-        if (!wan.querySelector('blockpriv')) {
-          findings.push({
-            severity: 'medium',
-            id: 'OPN-005',
-            title: 'WAN does not block private networks (RFC 1918)',
-            detail: 'Private source addresses (10/8, 172.16/12, 192.168/16) are not blocked on WAN.',
-            recommendation: 'Enable "Block private networks" on the WAN interface (unless behind an upstream private router).'
-          });
-        }
-        if (!wan.querySelector('blockbogons')) {
-          findings.push({
-            severity: 'medium',
-            id: 'OPN-006',
-            title: 'WAN does not block bogon networks',
-            detail: 'Unallocated or reserved source IP space is not dropped on WAN.',
-            recommendation: 'Enable "Block bogon networks" on the WAN interface.'
-          });
-        }
-      }
-
-      // 4. Overly permissive WAN any -> any pass rule
-      filterRules.forEach((r, idx) => {
-        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
-        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
-        const srcAny = !!r.querySelector('source > any');
-        const dstAny = !!r.querySelector('destination > any');
-        const disabled = !!r.querySelector('disabled');
-        if (!disabled && type === 'pass' && iface.includes('wan') && srcAny && dstAny) {
-          findings.push({
-            severity: 'high',
-            id: 'OPN-007',
-            title: 'WAN rule allows any → any traffic',
-            detail: 'Rule #' + (idx + 1) + ' on WAN passes traffic from any source to any destination.',
-            recommendation: 'Replace with least-privilege rules specifying exact source IPs, destination hosts, and ports.'
-          });
-        }
-      });
-
-      // 5. Unbound DNSSEC
-      const unboundEnabled = textOf('OPNsense > unboundplus > general > enabled') || textOf('unbound > enable');
-      const dnssec = textOf('OPNsense > unboundplus > general > dnssec') || textOf('unbound > dnssec');
-      if (unboundEnabled && dnssec !== '1') {
-        findings.push({
-          severity: 'low',
-          id: 'OPN-008',
-          title: 'Unbound DNSSEC validation is disabled',
-          detail: 'DNS answers are not cryptographically validated against spoofing.',
-          recommendation: 'Enable DNSSEC support under Services → Unbound DNS → General.'
-        });
-      }
-
-      // 6. Auto config backup
-      const hasBackup = !!(
-        root.querySelector('OPNsense > backup') ||
-        root.querySelector('system > backup') ||
-        root.querySelector('OPNsense > GitBackup') ||
-        root.querySelector('system > acb')
-      );
-      if (!hasBackup) {
-        findings.push({
-          severity: 'medium',
-          id: 'OPN-009',
-          title: 'No automatic config backup configured',
-          detail: 'No automated remote/encrypted backup plugin configuration was detected in config.xml.',
-          recommendation: 'Configure encrypted automatic backups (e.g., os-git-backup, S3, Nextcloud, or scheduled export).'
-        });
-      }
-
-      return {
-        vendor: 'OPNsense',
-        metaLine: filterRules.length + ' firewall rules reviewed · ' + findings.length + ' findings',
-        statLabel: 'Rules',
-        statValue: filterRules.length,
-        counts: buildCounts(findings),
-        findings
-      };
+      wrap.classList.add('active');
+      const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+      fill.style.width = pct + '%';
+      text.textContent = label || (current + ' / ' + total + ' files');
     }
 
-    // --- Entra Conditional Access JSON Analyzer (100% offline) ---
-    function analyzeEntraCA(jsonText) {
-      let data;
-      try {
-        data = JSON.parse(jsonText);
-      } catch (e) {
-        return { error: 'Invalid JSON: ' + e.message };
-      }
-      const policies = Array.isArray(data) ? data : (Array.isArray(data?.value) ? data.value : null);
-      if (!policies) {
-        return { error: 'Expected a JSON array or Microsoft Graph object with a "value" array of Conditional Access policies.' };
-      }
-      const findings = [];
-      const ADMIN_ROLES = new Set([
-        '62e90394-69f5-4237-9190-012177145e10', // Global Administrator
-        '194ae4cb-b126-40b2-bd5b-6091b380977d', // Security Administrator
-        'e8611ab8-c189-46e8-94e1-60213ab1f814', // Privileged Role Administrator
-        '9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3'  // Application Administrator
-      ]);
-
-      const enabled = policies.filter(p => (p.state || '').toLowerCase() === 'enabled');
-      const reportOnly = policies.filter(p => (p.state || '').toLowerCase() === 'enabledforreportingbutnotenforced');
-
-      const requiresMfa = (p) => {
-        const g = p.grantControls || {};
-        const controls = (g.builtInControls || []).map(x => String(x).toLowerCase());
-        return controls.includes('mfa') || !!g.authenticationStrength;
-      };
-
-      // 1. Admin MFA enforced
-      const hasEnforcedAdminMfa = enabled.some(p => {
-        if (!requiresMfa(p)) return false;
-        const users = p.conditions?.users || {};
-        const roles = users.includeRoles || [];
-        const incUsers = users.includeUsers || [];
-        return incUsers.includes('All') || roles.some(r => ADMIN_ROLES.has(String(r).toLowerCase()));
-      });
-      if (!hasEnforcedAdminMfa) {
-        findings.push({
-          severity: 'high',
-          id: 'ENTRA-001',
-          title: 'No enforced MFA policy covers Global/privileged admins',
-          detail: 'No enabled Conditional Access policy enforces MFA or authentication strength for privileged roles or All users.',
-          recommendation: 'Enable a dedicated Conditional Access policy requiring phishing-resistant MFA for all privileged admin roles.'
-        });
-      }
-
-      // 2. Legacy authentication blocked
-      const blocksLegacy = enabled.some(p => {
-        const apps = (p.conditions?.clientAppTypes || []).map(x => String(x).toLowerCase());
-        const controls = (p.grantControls?.builtInControls || []).map(x => String(x).toLowerCase());
-        const incAll = (p.conditions?.users?.includeUsers || []).includes('All');
-        return incAll && controls.includes('block') && apps.includes('exchangeactivesync') && apps.includes('other');
-      });
-      if (!blocksLegacy) {
-        findings.push({
-          severity: 'high',
-          id: 'ENTRA-002',
-          title: 'Legacy authentication is not blocked',
-          detail: 'No enabled policy blocks Exchange ActiveSync and other legacy clients for all users.',
-          recommendation: 'Add and enable a Block policy targeting clientAppTypes: exchangeActiveSync and other.'
-        });
-      }
-
-      // 3. Device-code flow blocked
-      const blocksDeviceCode = enabled.some(p => {
-        const flows = String(p.conditions?.authenticationFlows?.transferMethods || '').toLowerCase();
-        const controls = (p.grantControls?.builtInControls || []).map(x => String(x).toLowerCase());
-        return flows.includes('devicecodeflow') && controls.includes('block');
-      });
-      if (!blocksDeviceCode) {
-        findings.push({
-          severity: 'medium',
-          id: 'ENTRA-003',
-          title: 'Device-code authentication flow is not blocked',
-          detail: 'Device-code phishing attacks bypass standard browser protections when transferMethods are unrestricted.',
-          recommendation: 'Create an enabled Block policy targeting authenticationFlows.transferMethods = deviceCodeFlow.'
-        });
-      }
-
-      // 4. Report-only policies
-      if (reportOnly.length > 0) {
-        findings.push({
-          severity: 'medium',
-          id: 'ENTRA-004',
-          title: reportOnly.length + ' policy stuck in report-only mode',
-          detail: 'Report-only policies log evaluations but do not enforce protection against real sign-ins.',
-          recommendation: 'Review sign-in report-only logs and switch validated policies to "enabled".'
-        });
-      }
-
-      // 5. Broad exclusions
-      policies.forEach((p, idx) => {
-        const st = (p.state || '').toLowerCase();
-        if (st === 'disabled') return;
-        const users = p.conditions?.users || {};
-        const exUsers = (users.excludeUsers || []).length;
-        const exGroups = (users.excludeGroups || []).length;
-        const exRoles = (users.excludeRoles || []).length;
-        if (exUsers > 1 || exGroups > 0 || exRoles > 0) {
-          findings.push({
-            severity: 'medium',
-            id: 'ENTRA-005',
-            title: 'Broad exclusions detected on policy #' + (idx + 1),
-            detail: 'Policy excludes ' + exUsers + ' user(s), ' + exGroups + ' group(s), and ' + exRoles + ' role(s).',
-            recommendation: 'Keep exclusions limited strictly to monitored break-glass emergency accounts.'
-          });
-        }
-      });
-
-      // 6. Risk-based policies
-      const hasRiskPolicy = enabled.some(p => {
-        const ur = p.conditions?.userRiskLevels || [];
-        const sr = p.conditions?.signInRiskLevels || [];
-        return ur.length > 0 || sr.length > 0;
-      });
-      if (!hasRiskPolicy) {
-        findings.push({
-          severity: 'low',
-          id: 'ENTRA-006',
-          title: 'No risk-based Conditional Access policy found',
-          detail: 'No enabled policy evaluates userRiskLevels or signInRiskLevels (requires Entra ID P2).',
-          recommendation: 'If licensed for P2, enforce password change on high user risk and MFA on medium/high sign-in risk.'
-        });
-      }
-
-      return {
-        vendor: 'Entra Conditional Access',
-        metaLine: policies.length + ' policies reviewed (' + enabled.length + ' enabled) · ' + findings.length + ' findings',
-        statLabel: 'Policies',
-        statValue: policies.length,
-        counts: buildCounts(findings),
-        findings
-      };
+    function scoreSingleText(name, text, vendor) {
+      return runInWorker(name, text, vendor);
     }
 
-    // --- Veeam Survivability JSON Analyzer (100% offline) ---
-    function analyzeVeeam(jsonText) {
-      let data;
-      try {
-        data = JSON.parse(jsonText);
-      } catch (e) {
-        return { error: 'Invalid JSON: ' + e.message };
-      }
-      if (!data || typeof data !== 'object') {
-        return { error: 'Expected a JSON object describing Veeam repositories, jobs, and security settings.' };
-      }
-      const findings = [];
-      const repos = Array.isArray(data.repositories) ? data.repositories : [];
-      const jobs = Array.isArray(data.jobs) ? data.jobs : [];
-      const sec = data.security || {};
-
-      // 1. Immutable / hardened repository
-      const immutableRepos = repos.filter(r => r.immutable === true || String(r.type || '').toLowerCase().includes('hardened'));
-      if (repos.length > 0 && immutableRepos.length === 0) {
-        findings.push({
-          severity: 'high',
-          id: 'VEEAM-001',
-          title: 'No immutable or hardened repository configured',
-          detail: 'None of the ' + repos.length + ' repositories enforce immutability against ransomware deletion.',
-          recommendation: 'Deploy a Linux Hardened Repository or Object Lock S3 repository with immutability enabled.'
-        });
-      }
-
-      // 2. Short immutability window (<14 days)
-      immutableRepos.forEach((r, idx) => {
-        const days = Number(r.immutabilityDays ?? r.retentionDays ?? 0);
-        if (days > 0 && days < 14) {
-          findings.push({
-            severity: 'high',
-            id: 'VEEAM-002',
-            title: 'Short immutability window (' + days + ' days)',
-            detail: 'Immutable repository #' + (idx + 1) + ' expires immutability in fewer than 14 days, inside typical ransomware dwell time.',
-            recommendation: 'Increase immutability retention to at least 14–30 days.'
-          });
-        }
-      });
-
-      // 3. Encryption disabled
-      const unencRepos = repos.filter(r => r.encryptionEnabled === false);
-      const unencJobs = jobs.filter(j => j.encrypted === false);
-      if (sec.configBackupEncrypted === false) {
-        findings.push({
-          severity: 'high',
-          id: 'VEEAM-003',
-          title: 'Veeam configuration backup is not encrypted',
-          detail: 'Unencrypted configuration backups expose credentials and infrastructure topology if stolen.',
-          recommendation: 'Enable password encryption on Configuration Backup and store the recovery password offline.'
-        });
-      }
-      if (unencRepos.length > 0 || unencJobs.length > 0) {
-        findings.push({
-          severity: 'medium',
-          id: 'VEEAM-004',
-          title: 'Backup encryption disabled on ' + unencRepos.length + ' repo(s) and ' + unencJobs.length + ' job(s)',
-          detail: 'Unencrypted backup files can be read directly if storage media or object buckets are accessed.',
-          recommendation: 'Enable AES-256 backup encryption on all jobs and repositories.'
-        });
-      }
-
-      // 4. MFA / Four-Eyes authorization
-      if (sec.mfaEnabled === false) {
-        findings.push({
-          severity: 'high',
-          id: 'VEEAM-005',
-          title: 'Veeam console MFA is disabled',
-          detail: 'A single compromised admin password grants full control over backup infrastructure.',
-          recommendation: 'Enable MFA for all VBR console accounts immediately.'
-        });
-      }
-      if (sec.fourEyesEnabled === false) {
-        findings.push({
-          severity: 'medium',
-          id: 'VEEAM-006',
-          title: 'Four-Eyes authorization is disabled',
-          detail: 'A single administrator can delete backups or disable immutability settings without secondary approval.',
-          recommendation: 'Enable Four-Eyes authorization under Users and Roles → Settings.'
-        });
-      }
-
-      // 5. Offsite / air-gapped copy job
-      const hasOffsite = jobs.some(j => j.offsite === true || String(j.type || '').toLowerCase().includes('copy'));
-      if (jobs.length > 0 && !hasOffsite) {
-        findings.push({
-          severity: 'high',
-          id: 'VEEAM-007',
-          title: 'No offsite or air-gapped backup copy job detected',
-          detail: 'All backups appear local only; a site-level outage or compromise could wipe all restore points.',
-          recommendation: 'Add a 3-2-1-1-0 offsite copy job targeting immutable cloud or air-gapped storage.'
-        });
-      }
-
-      return {
-        vendor: 'Veeam Survivability',
-        metaLine: repos.length + ' repositories · ' + jobs.length + ' jobs reviewed · ' + findings.length + ' findings',
-        statLabel: 'Repos',
-        statValue: repos.length,
-        counts: buildCounts(findings),
-        findings
-      };
-    }
-
-    // --- MikroTik RouterOS /export (.rsc) Analyzer (100% offline) ---
-    function analyzeMikroTik(text) {
-      if (!text || !text.trim()) {
-        return { error: 'Empty file: expected a MikroTik RouterOS /export (.rsc) text file.' };
-      }
-      const lines = text.split(/\r?\n/);
-      let section = '';
-      const insecureEnabled = [];
-      const unrestrictedAdmin = [];
-      let dnsRemoteRequests = false;
-      let hasInputDrop = false;
-      let hasWanDnsDrop = false;
-      const macServerAll = [];
-
-      lines.forEach(raw => {
-        const line = raw.trim();
-        if (!line || line.startsWith('#')) return;
-        if (line.startsWith('/')) {
-          section = line.toLowerCase();
-          return;
-        }
-        if (section === '/ip service') {
-          const m = line.match(/^set\s+([a-z0-9-]+)\s+(.*)$/i);
-          if (m) {
-            const svc = m[1].toLowerCase();
-            const rest = m[2].toLowerCase();
-            const disabled = rest.includes('disabled=yes');
-            const hasAddr = /address=\S+/.test(rest);
-            if (!disabled && ['telnet', 'ftp', 'www', 'api'].includes(svc)) {
-              insecureEnabled.push(svc);
-            }
-            if (!disabled && ['winbox', 'ssh'].includes(svc) && !hasAddr) {
-              unrestrictedAdmin.push(svc);
-            }
-          }
-        } else if (section === '/ip dns') {
-          if (/allow-remote-requests=yes/i.test(line)) dnsRemoteRequests = true;
-        } else if (section === '/ip firewall filter') {
-          const lower = line.toLowerCase();
-          if (lower.includes('chain=input') && (lower.includes('action=drop') || lower.includes('action=reject'))) {
-            if (!lower.includes('dst-port=53')) {
-              hasInputDrop = true;
-            } else if (lower.includes('wan')) {
-              hasWanDnsDrop = true;
-            }
-          }
-          if (lower.includes('chain=input') && lower.includes('action=accept') && lower.includes('wan')) {
-            if (/dst-port=[^\s]*(8291|22)\b/.test(lower) && !/src-address/.test(lower)) {
-              const p = lower.includes('8291') ? 'winbox' : 'ssh';
-              if (!unrestrictedAdmin.includes(p + ' (WAN accept)')) unrestrictedAdmin.push(p + ' (WAN accept)');
-            }
-          }
-        } else if (section === '/tool mac-server' || section === '/tool mac-server mac-winbox') {
-          if (/allowed-interface-list=all/i.test(line)) {
-            macServerAll.push(section.includes('mac-winbox') ? 'mac-winbox' : 'mac-server');
-          }
-        }
-      });
-
-      const findings = [];
-      if (insecureEnabled.length) {
-        findings.push({
-          severity: 'high',
-          id: 'MTK-001',
-          title: 'Insecure plaintext services enabled (' + [...new Set(insecureEnabled)].join(', ') + ')',
-          detail: 'Legacy unencrypted management/API services expose credentials and control endpoints.',
-          recommendation: 'Disable telnet, ftp, www, and plaintext api under /ip service; prefer SSH/HTTPS/WireGuard.'
-        });
-      }
-      if (unrestrictedAdmin.length) {
-        findings.push({
-          severity: 'high',
-          id: 'MTK-002',
-          title: 'Unrestricted admin service access (' + [...new Set(unrestrictedAdmin)].join(', ') + ')',
-          detail: 'Winbox or SSH lacks source address restrictions or is explicitly accepted on the WAN interface.',
-          recommendation: 'Set address=<mgmt-subnet> on /ip service and remove public WAN accept rules for ports 22/8291.'
-        });
-      }
-      if (!hasInputDrop) {
-        findings.push({
-          severity: 'high',
-          id: 'MTK-003',
-          title: 'No default input chain drop rule found',
-          detail: 'RouterOS /ip firewall filter has no drop/reject rule on the input chain to protect the router itself.',
-          recommendation: 'Add a final input rule dropping traffic arriving from non-LAN/non-management interfaces.'
-        });
-      }
-      if (dnsRemoteRequests && !hasWanDnsDrop && !hasInputDrop) {
-        findings.push({
-          severity: 'high',
-          id: 'MTK-004',
-          title: 'DNS open resolver risk (allow-remote-requests=yes)',
-          detail: 'Remote DNS queries are enabled without an obvious WAN drop rule, risking DNS amplification abuse.',
-          recommendation: 'Drop UDP/TCP port 53 from WAN on chain=input or disable allow-remote-requests.'
-        });
-      } else if (dnsRemoteRequests) {
-        findings.push({
-          severity: 'low',
-          id: 'MTK-004',
-          title: 'Verify WAN DNS drop covers allow-remote-requests=yes',
-          detail: 'Remote DNS requests are enabled; confirm your input drop rules block port 53 from WAN.',
-          recommendation: 'Explicitly test port 53 from outside or restrict allow-remote-requests to LAN clients.'
-        });
-      }
-      if (macServerAll.length) {
-        findings.push({
-          severity: 'medium',
-          id: 'MTK-005',
-          title: 'MAC-level management open on all interfaces (' + [...new Set(macServerAll)].join(', ') + ')',
-          detail: 'Layer-2 MAC-server/MAC-winbox access is allowed across every interface including untrusted ports.',
-          recommendation: 'Set allowed-interface-list=LAN under /tool mac-server and /tool mac-server mac-winbox.'
-        });
-      }
-
-      return {
-        vendor: 'MikroTik RouterOS',
-        metaLine: lines.length + ' config lines reviewed · ' + findings.length + ' findings',
-        statLabel: 'Lines',
-        statValue: lines.length,
-        counts: buildCounts(findings),
-        findings
-      };
-    }
-
-    function runCheck(name, text) {
+    async function runCheck(name, text) {
       const status = document.getElementById('status');
       const out = document.getElementById('results');
+      const fleetOut = document.getElementById('fleet-results');
       const fDiv = document.getElementById('findings');
       const sDiv = document.getElementById('summary');
       const vMeta = VENDORS[activeVendor];
 
-      let r;
-      if (activeVendor === 'fortigate') {
-        if (!wasmReady) {
-          status.textContent = wasmError || 'Go WASM engine is still loading…';
-          return;
-        }
-        status.textContent = 'Checking ' + name + ' with Go WASM…';
-        try {
-          const raw = JSON.parse(window.besfortCheckBackup(text, name));
-          if (raw.error) {
-            r = { error: raw.error };
-          } else {
-            r = {
-              vendor: 'FortiGate',
-              metaLine: (raw.firmware ? 'FortiOS ' + raw.firmware + ' · ' : '') +
-                (raw.policies_reviewed || 0) + ' policies reviewed · ' +
-                (raw.findings || []).length + ' findings',
-              statLabel: 'Policies',
-              statValue: raw.policies_reviewed || 0,
-              counts: raw.counts || buildCounts(raw.findings || []),
-              findings: raw.findings || [],
-              firmware: raw.firmware || ''
-            };
-          }
-        } catch (e) {
-          r = { error: e.message };
-        }
-      } else if (activeVendor === 'opnsense') {
-        r = analyzeOPNsense(text);
-      } else if (activeVendor === 'entra') {
-        r = analyzeEntraCA(text);
-      } else if (activeVendor === 'veeam') {
-        r = analyzeVeeam(text);
-      } else if (activeVendor === 'mikrotik') {
-        r = analyzeMikroTik(text);
-      }
+      fleetOut.style.display = 'none';
+      lastFleet = null;
+      status.textContent = 'Checking ' + name + ' in Web Worker…';
+
+      const r = await scoreSingleText(name, text, activeVendor);
+      text = '';
 
       out.style.display = 'block';
-      if (r.error) {
+      if (!r || r.error) {
         lastReport = null;
         sDiv.innerHTML = '';
-        fDiv.innerHTML = '<div class="error-box">' + esc(r.error) + '</div>';
+        fDiv.innerHTML = '<div class="error-box">' + esc((r && r.error) || 'Check failed.') + '</div>';
         document.getElementById('meta-line').textContent = '';
         document.getElementById('download-scorecard').setAttribute('href', '#');
         status.textContent = 'Check stopped.';
         return;
       }
 
-      lastReport = { ...r, engineShort: vMeta.engineShort, vendorKey: activeVendor };
+      lastReport = { ...r, engineShort: r.engineShort || vMeta.engineShort, vendorKey: r.vendorKey || activeVendor };
       const c = r.counts || {};
       const high = c.high || 0;
       const med = c.medium || 0;
@@ -1299,26 +951,10 @@ set allowed-interface-list=all
         { k: 'High', v: high, c: 'var(--high)', cls: '' },
         { k: 'Medium', v: med, c: 'var(--med)', cls: '' },
         { k: 'Low / Info', v: low, c: 'var(--low)', cls: '' },
-        { k: 'Engine', v: vMeta.engineShort, c: 'var(--fg)', cls: 'small' }
+        { k: 'Engine', v: lastReport.engineShort, c: 'var(--fg)', cls: 'small' }
       ].map(x => '<div class="stat"><div class="k">' + esc(x.k) + '</div><div class="v ' + x.cls + '" style="color:' + x.c + '">' + esc(x.v) + '</div></div>').join('');
 
-      if (!findings.length) {
-        fDiv.innerHTML = '<div class="finding"><strong>No issues flagged by these checks.</strong></div>';
-      } else {
-        fDiv.innerHTML = findings.map(f => {
-          const sev = (f.severity || 'info').toLowerCase();
-          const where = f.policy_id ? ('Policy #' + f.policy_id) : (f.interface ? ('Interface ' + f.interface) : '');
-          return '<div class="finding">' +
-            '<div class="finding-head">' +
-              '<span class="sev ' + esc(sev) + '">' + esc(sev) + '</span>' +
-              '<span class="fid">' + esc(f.id || f.rule || '') + '</span>' +
-              '<span class="ftitle">' + esc(f.title || '') + '</span>' +
-            '</div>' +
-            (where || f.detail ? '<div class="fmeta">' + esc([where, f.detail].filter(Boolean).join(': ')) + '</div>' : '') +
-            (f.recommendation ? '<div class="frec"><strong>Fix:</strong> ' + esc(f.recommendation) + '</div>' : '') +
-          '</div>';
-        }).join('');
-      }
+      fDiv.innerHTML = renderFindingCards(findings);
 
       const md = buildRedactedMarkdown(lastReport);
       const dl = document.getElementById('download-scorecard');
@@ -1329,13 +965,6 @@ set allowed-interface-list=all
         const dropRect = document.getElementById('drop').getBoundingClientRect();
         window.__besfortFieldRing({ x: dropRect.left + dropRect.width / 2, y: dropRect.top + dropRect.height / 2 });
       }
-    }
-
-    function sanitizeText(s) {
-      return String(s ?? '')
-        .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?\b/g, '[redacted-ip]')
-        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[redacted-id]')
-        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]');
     }
 
     function buildRedactedMarkdown(report) {
@@ -1363,6 +992,401 @@ set allowed-interface-list=all
       ].join('\n');
     }
 
+    function csvCell(val) {
+      let s = sanitizeText(val).replace(/\r?\n/g, ' ').trim();
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+
+    function buildFleetMarkdown(fleet) {
+      const lines = [
+        '# Besfort Fleet Scorecard',
+        '',
+        '> Redacted locally in browser memory. No IPs, emails, UUIDs, secrets, or raw rule text included.',
+        '',
+        '- **Devices checked:** ' + fleet.okDevices.length + ' (' + fleet.devices.length + ' files processed, ' + fleet.errors.length + ' errors)',
+        '- **Total findings:** ' + fleet.totals.total + ' (`' + fleet.totals.high + '` high, `' + fleet.totals.medium + '` medium, `' + fleet.totals.low + '` low/info)',
+        '- **Not checked / blind spots:** ' + fleet.totals.notChecked,
+      ];
+      if (fleet.fortiVersions.length > 1) {
+        lines.push('- **FortiGate firmware skew:** ' + fleet.fortiVersions.length + ' versions (' + fleet.fortiVersions.map(sanitizeText).join(', ') + ')');
+      }
+      lines.push('', '## Worst 5 Issues Across Fleet');
+      if (!fleet.worst5.length) {
+        lines.push('- No issues flagged across reviewed devices.');
+      } else {
+        fleet.worst5.forEach(item => {
+          lines.push('- **' + item.severity.toUpperCase() + ' | `' + item.ruleId + '`:** ' + sanitizeText(item.title) + ' (' + item.deviceIds.size + ' / ' + fleet.okDevices.length + ' devices)');
+        });
+      }
+      lines.push('', '## Devices');
+      fleet.devices.forEach((d, idx) => {
+        const label = 'Device ' + (idx + 1) + ' (' + (d.vendor || 'Unknown') + ')';
+        if (d.error) {
+          lines.push('- **' + label + ':** Error: ' + sanitizeText(d.error));
+        } else {
+          const c = d.counts || {};
+          lines.push('- **' + label + ':** ' + (d.findings || []).length + ' findings (' + (c.high || 0) + ' high, ' + (c.medium || 0) + ' medium, ' + ((c.low || 0) + (c.info || 0)) + ' low/info)' + (d.firmware ? ' [FortiOS ' + sanitizeText(d.firmware) + ']' : ''));
+        }
+      });
+      lines.push(
+        '',
+        'Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.',
+        'Checked 100% locally in browser: https://check.besfort.ai'
+      );
+      return lines.join('\n');
+    }
+
+    function buildFleetCSV(fleet) {
+      const header = ['severity', 'device', 'vendor', 'rule_id', 'title', 'recommendation'].map(csvCell).join(',');
+      const rows = [header];
+      fleet.okDevices.forEach((d) => {
+        (d.findings || []).forEach((f) => {
+          rows.push([
+            (f.severity || 'info').toLowerCase(),
+            d.name,
+            d.vendor,
+            f.id || f.rule || '',
+            f.title || '',
+            f.recommendation || ''
+          ].map(csvCell).join(','));
+        });
+      });
+      return rows.join('\r\n');
+    }
+
+    function aggregateFleet(devices) {
+      const okDevices = devices.filter(d => !d.error);
+      const errors = devices.filter(d => !!d.error);
+      const totals = { total: 0, high: 0, medium: 0, low: 0, notChecked: 0 };
+      const fortiVersionSet = new Set();
+      const matrixMap = new Map();
+
+      okDevices.forEach(d => {
+        const c = d.counts || {};
+        totals.total += (d.findings || []).length;
+        totals.high += c.high || 0;
+        totals.medium += c.medium || 0;
+        totals.low += (c.low || 0) + (c.info || 0);
+        totals.notChecked += d.notChecked || 0;
+        if (d.vendorKey === 'fortigate' && d.firmware) fortiVersionSet.add(d.firmware);
+
+        (d.findings || []).forEach(f => {
+          const sev = (f.severity || 'info').toLowerCase();
+          const ruleId = String(f.id || f.rule || 'CHECK');
+          const title = String(f.title || ruleId);
+          const key = d.vendorKey + '|' + ruleId + '|' + sev + '|' + title;
+          let entry = matrixMap.get(key);
+          if (!entry) {
+            entry = {
+              key,
+              vendorKey: d.vendorKey,
+              vendor: d.vendor,
+              ruleId,
+              severity: sev,
+              title,
+              deviceIds: new Set(),
+              deviceCounts: new Map()
+            };
+            matrixMap.set(key, entry);
+          }
+          entry.deviceIds.add(d.id);
+          entry.deviceCounts.set(d.id, (entry.deviceCounts.get(d.id) || 0) + 1);
+        });
+      });
+
+      const vendorTotals = new Map();
+      okDevices.forEach(d => {
+        vendorTotals.set(d.vendorKey, (vendorTotals.get(d.vendorKey) || 0) + 1);
+      });
+
+      const matrixRows = Array.from(matrixMap.values()).map(entry => {
+        const applicable = vendorTotals.get(entry.vendorKey) || okDevices.length;
+        return {
+          ...entry,
+          applicable,
+          isOutlier: entry.deviceIds.size > 0 && entry.deviceIds.size < applicable
+        };
+      }).sort((a, b) => {
+        const sr = (SEVERITY_RANK[b.severity] || 0) - (SEVERITY_RANK[a.severity] || 0);
+        if (sr !== 0) return sr;
+        const dc = b.deviceIds.size - a.deviceIds.size;
+        if (dc !== 0) return dc;
+        return a.title.localeCompare(b.title);
+      });
+
+      const worst5 = matrixRows.slice(0, 5);
+      const fortiVersions = Array.from(fortiVersionSet).sort();
+      return { devices, okDevices, errors, totals, fortiVersions, matrixRows, worst5 };
+    }
+
+    function renderFleetFilters(fleet) {
+      const sevSel = document.getElementById('filter-severity');
+      const venSel = document.getElementById('filter-vendor');
+      const devSel = document.getElementById('filter-device');
+
+      sevSel.value = fleetFilters.severity;
+
+      const vendors = Array.from(new Set(fleet.okDevices.map(d => d.vendor))).sort();
+      venSel.innerHTML = '<option value="all">All</option>' + vendors.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+      if (fleetFilters.vendor !== 'all' && !vendors.includes(fleetFilters.vendor)) fleetFilters.vendor = 'all';
+      venSel.value = fleetFilters.vendor;
+
+      devSel.innerHTML = '<option value="all">All</option>' + fleet.okDevices.map(d => '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>').join('');
+      if (fleetFilters.device !== 'all' && !fleet.okDevices.some(d => d.id === fleetFilters.device)) fleetFilters.device = 'all';
+      devSel.value = fleetFilters.device;
+    }
+
+    function renderFleetMatrix(fleet) {
+      const wrap = document.getElementById('fleet-matrix');
+      const devicesToShow = fleet.okDevices.filter(d => {
+        if (fleetFilters.vendor !== 'all' && d.vendor !== fleetFilters.vendor) return false;
+        if (fleetFilters.device !== 'all' && d.id !== fleetFilters.device) return false;
+        return true;
+      });
+
+      const rows = fleet.matrixRows.filter(r => {
+        if (fleetFilters.severity !== 'all') {
+          if (fleetFilters.severity === 'low') {
+            if (r.severity !== 'low' && r.severity !== 'info') return false;
+          } else if (r.severity !== fleetFilters.severity) return false;
+        }
+        if (fleetFilters.vendor !== 'all' && r.vendor !== fleetFilters.vendor) return false;
+        if (fleetFilters.device !== 'all' && !r.deviceIds.has(fleetFilters.device)) return false;
+        return true;
+      });
+
+      if (!rows.length || !devicesToShow.length) {
+        wrap.innerHTML = '<div style="padding:18px;font-size:13px;color:var(--color-mute)">No findings match the current filters.</div>';
+        return;
+      }
+
+      const headCols = devicesToShow.map(d => '<th class="dev-col" title="' + esc(d.name + ' (' + d.vendor + ')') + '">' + esc(d.shortName) + '</th>').join('');
+      const bodyRows = rows.map(r => {
+        const devCells = devicesToShow.map(d => {
+          if (d.vendorKey !== r.vendorKey) return '<td class="dev-col"><span class="cell-na" title="Different vendor">n/a</span></td>';
+          const cnt = r.deviceCounts.get(d.id) || 0;
+          if (cnt > 0) return '<td class="dev-col" title="' + esc(cnt + ' hit(s) on ' + d.name) + '"><span class="cell-hit ' + esc(r.severity) + '"></span></td>';
+          return '<td class="dev-col" title="Not flagged on ' + esc(d.name) + '"><span class="cell-ok">–</span></td>';
+        }).join('');
+        return '<tr class="' + (r.isOutlier ? 'outlier' : '') + '">' +
+          '<td><span class="sev ' + esc(r.severity) + '">' + esc(r.severity) + '</span></td>' +
+          '<td><span class="fid">' + esc(r.ruleId) + '</span></td>' +
+          '<td>' + esc(r.title) + (r.isOutlier ? '<span class="outlier-tag">Outlier</span>' : '') + '</td>' +
+          '<td style="white-space:nowrap;font-family:var(--font-mono);font-size:12px;">' + r.deviceIds.size + ' / ' + r.applicable + '</td>' +
+          devCells +
+        '</tr>';
+      }).join('');
+
+      wrap.innerHTML = '<table class="matrix"><thead><tr>' +
+        '<th>Severity</th><th>Check</th><th>Finding</th><th>Affected</th>' + headCols +
+        '</tr></thead><tbody>' + bodyRows + '</tbody></table>';
+    }
+
+    function renderDeviceDrilldown(fleet) {
+      const grid = document.getElementById('fleet-devices');
+      const detail = document.getElementById('fleet-device-detail');
+
+      grid.innerHTML = fleet.devices.map(d => {
+        const isActive = selectedDeviceId === d.id;
+        if (d.error) {
+          return '<button type="button" class="device-card has-error' + (isActive ? ' active' : '') + '" data-dev-id="' + esc(d.id) + '">' +
+            '<div class="dname">' + esc(d.name) + '</div>' +
+            '<div class="dmeta">Error: could not score</div>' +
+          '</button>';
+        }
+        const c = d.counts || {};
+        return '<button type="button" class="device-card' + (isActive ? ' active' : '') + '" data-dev-id="' + esc(d.id) + '">' +
+          '<div class="dname">' + esc(d.name) + '</div>' +
+          '<div class="dmeta">' + esc(d.vendor) + (d.firmware ? ' · FortiOS ' + esc(d.firmware) : '') + '</div>' +
+          '<div class="dcounts">' +
+            '<span style="color:var(--high)">' + (c.high || 0) + 'H</span>' +
+            '<span style="color:var(--med)">' + (c.medium || 0) + 'M</span>' +
+            '<span style="color:var(--low)">' + ((c.low || 0) + (c.info || 0)) + 'L</span>' +
+          '</div>' +
+        '</button>';
+      }).join('');
+
+      grid.querySelectorAll('.device-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedDeviceId = btn.dataset.devId;
+          renderDeviceDrilldown(fleet);
+        });
+      });
+
+      const active = fleet.devices.find(d => d.id === selectedDeviceId) || fleet.devices[0];
+      if (!active) {
+        detail.innerHTML = '';
+        return;
+      }
+      if (active.error) {
+        detail.innerHTML = '<div class="error-box">' + esc(active.name + ': ' + active.error) + '</div>';
+      } else {
+        detail.innerHTML = '<div style="margin:8px 0 10px;font-size:13px;color:var(--color-mute)"><strong>' + esc(active.name) + '</strong> · ' + esc(active.metaLine || '') + '</div>' + renderFindingCards(active.findings || []);
+      }
+    }
+
+    function renderFleet(fleet) {
+      lastFleet = fleet;
+      lastReport = null;
+      document.getElementById('results').style.display = 'none';
+      const out = document.getElementById('fleet-results');
+      out.style.display = 'block';
+
+      document.getElementById('fleet-meta-line').textContent =
+        fleet.okDevices.length + ' of ' + fleet.devices.length + ' exports scored locally · ' +
+        fleet.totals.total + ' total findings' +
+        (fleet.errors.length ? ' · ' + fleet.errors.length + ' error(s)' : '');
+
+      const cards = [
+        { k: 'Devices Checked', v: fleet.okDevices.length, c: 'var(--fg)', cls: '' },
+        { k: 'High', v: fleet.totals.high, c: 'var(--high)', cls: '' },
+        { k: 'Medium', v: fleet.totals.medium, c: 'var(--med)', cls: '' },
+        { k: 'Low / Info', v: fleet.totals.low, c: 'var(--low)', cls: '' },
+        { k: 'Not Checked / Blind Spots', v: fleet.totals.notChecked, c: 'var(--fg)', cls: '' }
+      ];
+      if (fleet.fortiVersions.length > 1) {
+        cards.push({ k: 'FortiGate Firmware Skew', v: fleet.fortiVersions.length + ' versions', c: 'var(--med)', cls: 'small', extra: fleet.fortiVersions.join(', ') });
+      }
+      document.getElementById('fleet-summary').innerHTML = cards.map(x =>
+        '<div class="stat' + (x.extra ? ' skew' : '') + '"><div class="k">' + esc(x.k) + '</div>' +
+        '<div class="v ' + x.cls + '" style="color:' + x.c + '">' + esc(x.v) + '</div>' +
+        (x.extra ? '<div style="font-size:11px;color:var(--color-mute);margin-top:4px;font-family:var(--font-mono)">' + esc(x.extra) + '</div>' : '') +
+        '</div>'
+      ).join('');
+
+      const worstDiv = document.getElementById('fleet-worst');
+      if (!fleet.worst5.length) {
+        worstDiv.innerHTML = '<div class="finding"><strong>No issues flagged across the reviewed fleet.</strong></div>';
+      } else {
+        worstDiv.innerHTML = fleet.worst5.map(item =>
+          '<button type="button" class="worst-item" data-sev="' + esc(item.severity) + '" data-vendor="' + esc(item.vendor) + '">' +
+            '<span class="sev ' + esc(item.severity) + '">' + esc(item.severity) + '</span>' +
+            '<span class="fid">' + esc(item.ruleId) + '</span>' +
+            '<span>' + esc(item.title) + '</span>' +
+            '<span class="worst-count">' + item.deviceIds.size + ' / ' + item.applicable + ' devices</span>' +
+          '</button>'
+        ).join('');
+        worstDiv.querySelectorAll('.worst-item').forEach(btn => {
+          btn.addEventListener('click', () => {
+            fleetFilters.severity = btn.dataset.sev === 'info' ? 'low' : btn.dataset.sev;
+            fleetFilters.vendor = btn.dataset.vendor;
+            fleetFilters.device = 'all';
+            renderFleetFilters(fleet);
+            renderFleetMatrix(fleet);
+          });
+        });
+      }
+
+      fleetFilters = { severity: 'all', vendor: 'all', device: 'all' };
+      renderFleetFilters(fleet);
+      renderFleetMatrix(fleet);
+
+      selectedDeviceId = fleet.devices.length ? fleet.devices[0].id : null;
+      renderDeviceDrilldown(fleet);
+
+      const md = buildFleetMarkdown(fleet);
+      document.getElementById('fleet-download-md').setAttribute('href', 'data:text/markdown;charset=utf-8,' + encodeURIComponent(md));
+      const csv = buildFleetCSV(fleet);
+      document.getElementById('fleet-download-csv').setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv));
+
+      const handoff = document.getElementById('fleet-handoff');
+      if (fleet.devices.length >= 2 && !handoffDismissed) {
+        document.getElementById('fleet-handoff-text').innerHTML =
+          'Reviewed ' + fleet.okDevices.length + ' exports locally. Nothing left your browser. For continuous checks and approved fixes across your fleet, connect the free MIT <a href="https://github.com/besfort-ai/besfort">Besfort Relay</a> or <a href="https://besfort.ai">Besfort Cloud</a>.';
+        handoff.hidden = false;
+      } else {
+        handoff.hidden = true;
+      }
+
+      if (window.__besfortFieldRing) {
+        const dropRect = document.getElementById('drop').getBoundingClientRect();
+        window.__besfortFieldRing({ x: dropRect.left + dropRect.width / 2, y: dropRect.top + dropRect.height / 2 });
+      }
+    }
+
+    async function runFleetEntries(entries) {
+      const status = document.getElementById('status');
+      const total = entries.length;
+      const devices = [];
+      setProgress(true, 0, total, 'Starting fleet review (0 / ' + total + ' files)...');
+      status.textContent = 'Running fleet review in browser memory...';
+
+      for (let i = 0; i < total; i++) {
+        const entry = entries[i];
+        const shortName = entry.name.length > 18 ? entry.name.slice(0, 15) + '...' : entry.name;
+        setProgress(true, i, total, (i + 1) + ' / ' + total + ' files: ' + entry.name);
+        let text = '';
+        let rep;
+        try {
+          if (entry.size > MAX_FILE_BYTES) {
+            rep = { error: 'File exceeds the 25 MB client-side safety limit (' + (entry.size / (1024 * 1024)).toFixed(1) + ' MB).' };
+          } else {
+            text = entry.text != null ? entry.text : await entry.file.text();
+            entry.text = null;
+            const detected = A.detectVendor(entry.name, text);
+            if (!detected) {
+              rep = { error: 'Unrecognized export format. Supported: FortiGate, OPNsense, Entra CA, Veeam, MikroTik.' };
+            } else {
+              rep = await scoreSingleText(entry.name, text, detected);
+            }
+          }
+        } catch (err) {
+          rep = { error: err && err.message ? err.message : String(err) };
+        } finally {
+          text = '';
+        }
+        devices.push({
+          id: 'dev-' + i,
+          name: entry.name,
+          shortName,
+          ...rep
+        });
+      }
+
+      setProgress(false, total, total, '');
+      const fleet = aggregateFleet(devices);
+      renderFleet(fleet);
+      status.textContent = 'Done. Reviewed ' + fleet.okDevices.length + ' / ' + total + ' exports locally (zero bytes uploaded).';
+    }
+
+    function showFleetError(msg) {
+      const out = document.getElementById('results');
+      document.getElementById('fleet-results').style.display = 'none';
+      out.style.display = 'block';
+      document.getElementById('summary').innerHTML = '';
+      document.getElementById('meta-line').textContent = '';
+      document.getElementById('download-scorecard').setAttribute('href', '#');
+      lastReport = null;
+      lastFleet = null;
+      document.getElementById('findings').innerHTML = '<div class="error-box">' + esc(msg) + '</div>';
+      document.getElementById('status').textContent = 'Check stopped.';
+    }
+
+    function handleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      if (files.length === 1) {
+        const f = files[0];
+        if (f.size > MAX_FILE_BYTES) {
+          showFleetError('File exceeds the 25 MB client-side safety limit (' + (f.size / (1024 * 1024)).toFixed(1) + ' MB). Export a smaller text configuration file.');
+          return;
+        }
+        f.text().then(t => runCheck(f.name, t));
+        return;
+      }
+      if (files.length > MAX_FLEET_FILES) {
+        showFleetError('Fleet Review supports up to ' + MAX_FLEET_FILES + ' files per batch (received ' + files.length + '). Split into smaller batches.');
+        return;
+      }
+      const totalBytes = files.reduce((acc, f) => acc + (f.size || 0), 0);
+      if (totalBytes > MAX_BATCH_BYTES) {
+        showFleetError('Batch exceeds the 200 MB client-side safety limit (' + (totalBytes / (1024 * 1024)).toFixed(1) + ' MB). Split into smaller batches.');
+        return;
+      }
+      runFleetEntries(files.map(f => ({ name: f.name, size: f.size, file: f })));
+    }
+
     function selectVendor(vendor) {
       if (!VENDORS[vendor]) return;
       activeVendor = vendor;
@@ -1379,10 +1403,12 @@ set allowed-interface-list=all
       eb.className = 'badge ' + v.engineClass;
       document.getElementById('drop-title').innerHTML = v.dropTitle;
       document.getElementById('drop-hint').textContent = v.dropHint;
-      document.getElementById('file').setAttribute('accept', v.ext);
+      document.getElementById('file').setAttribute('accept', '.conf,.cfg,.txt,.xml,.json,.rsc');
       document.getElementById('file').value = '';
       document.getElementById('results').style.display = 'none';
+      document.getElementById('fleet-results').style.display = 'none';
       lastReport = null;
+      lastFleet = null;
       updateIdleStatus();
     }
 
@@ -1411,40 +1437,41 @@ set allowed-interface-list=all
     });
     drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
     drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    function handleFile(f) {
-      if (!f) return;
-      if (f.size > MAX_FILE_BYTES) {
-        const out = document.getElementById('results');
-        const sDiv = document.getElementById('summary');
-        const fDiv = document.getElementById('findings');
-        out.style.display = 'block';
-        sDiv.innerHTML = '';
-        document.getElementById('meta-line').textContent = '';
-        document.getElementById('download-scorecard').setAttribute('href', '#');
-        lastReport = null;
-        fDiv.innerHTML = '<div class="error-box">File exceeds the 25 MB client-side safety limit (' + (f.size / (1024 * 1024)).toFixed(1) + ' MB). Export a smaller text configuration file.</div>';
-        document.getElementById('status').textContent = 'Check stopped: file too large.';
-        return;
-      }
-      f.text().then(t => runCheck(f.name, t));
-    }
     drop.addEventListener('drop', (e) => {
       e.preventDefault();
       drop.classList.remove('over');
-      handleFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+      handleFiles(e.dataTransfer.files);
     });
     fileInput.addEventListener('change', () => {
-      handleFile(fileInput.files && fileInput.files[0]);
+      handleFiles(fileInput.files);
     });
     document.getElementById('sample-btn').addEventListener('click', (e) => {
       e.stopPropagation();
       const s = SAMPLES[activeVendor];
       runCheck(s.name, s.content);
     });
+    document.getElementById('fleet-sample-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const fg2 = SAMPLES.fortigate.content.replace('FGT60F-7.4.14-FW-build2731-240924', 'FGT40F-7.2.8-FW-build1639-240514');
+      runFleetEntries([
+        { name: 'hq-fgt60f-7.4.conf', size: SAMPLES.fortigate.content.length, text: SAMPLES.fortigate.content },
+        { name: 'branch-fgt40f-7.2.conf', size: fg2.length, text: fg2 },
+        { name: 'edge-opnsense.xml', size: SAMPLES.opnsense.content.length, text: SAMPLES.opnsense.content },
+        { name: 'tenant-entra-ca.json', size: SAMPLES.entra.content.length, text: SAMPLES.entra.content },
+        { name: 'backup-veeam.json', size: SAMPLES.veeam.content.length, text: SAMPLES.veeam.content },
+        { name: 'router-mikrotik.rsc', size: SAMPLES.mikrotik.content.length, text: SAMPLES.mikrotik.content }
+      ]);
+    });
     document.getElementById('reset-btn').addEventListener('click', () => {
       document.getElementById('results').style.display = 'none';
       fileInput.value = '';
       lastReport = null;
+      updateIdleStatus();
+    });
+    document.getElementById('fleet-reset-btn').addEventListener('click', () => {
+      document.getElementById('fleet-results').style.display = 'none';
+      fileInput.value = '';
+      lastFleet = null;
       updateIdleStatus();
     });
     document.getElementById('copy-scorecard').addEventListener('click', () => {
@@ -1455,6 +1482,38 @@ set allowed-interface-list=all
         btn.textContent = 'Copied!';
         setTimeout(() => { btn.textContent = 'Copy redacted Markdown'; }, 1800);
       });
+    });
+    document.getElementById('fleet-copy-md').addEventListener('click', () => {
+      if (!lastFleet) return;
+      const md = buildFleetMarkdown(lastFleet);
+      navigator.clipboard.writeText(md).then(() => {
+        const btn = document.getElementById('fleet-copy-md');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy redacted Markdown'; }, 1800);
+      });
+    });
+    document.getElementById('filter-severity').addEventListener('change', (e) => {
+      fleetFilters.severity = e.target.value;
+      if (lastFleet) renderFleetMatrix(lastFleet);
+    });
+    document.getElementById('filter-vendor').addEventListener('change', (e) => {
+      fleetFilters.vendor = e.target.value;
+      if (lastFleet) renderFleetMatrix(lastFleet);
+    });
+    document.getElementById('filter-device').addEventListener('change', (e) => {
+      fleetFilters.device = e.target.value;
+      if (lastFleet) renderFleetMatrix(lastFleet);
+    });
+    document.getElementById('filter-clear').addEventListener('click', () => {
+      fleetFilters = { severity: 'all', vendor: 'all', device: 'all' };
+      if (lastFleet) {
+        renderFleetFilters(lastFleet);
+        renderFleetMatrix(lastFleet);
+      }
+    });
+    document.getElementById('fleet-handoff-dismiss').addEventListener('click', () => {
+      handoffDismissed = true;
+      document.getElementById('fleet-handoff').hidden = true;
     });
 
     selectVendor('fortigate');
