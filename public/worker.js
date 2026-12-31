@@ -128,9 +128,13 @@ self.onmessage = async function (event) {
         report.notChecked = 0;
       }
     } else if (vendor === 'opnsense') {
+      report = A.analyzeOPNsense(text);
       text = '';
-      self.postMessage({ type: 'need-dom', id: id, name: name, vendorKey: 'opnsense' });
-      return;
+      if (report && !report.error) {
+        report.vendorKey = 'opnsense';
+        report.engineShort = 'Offline XML';
+        report.notChecked = 0;
+      }
     } else {
       report = { error: 'Unsupported vendor format: ' + vendor };
     }

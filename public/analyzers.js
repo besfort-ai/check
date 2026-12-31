@@ -459,11 +459,225 @@
       };
     }
 
+
+  // Minimal pure-JS XML parser (safe in Web Workers, no DOMParser/innerHTML).
+  function decodeXmlEntities(s) {
+    return String(s || '')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+
+  function parseXmlTree(xmlText) {
+    if (typeof xmlText !== 'string' || !xmlText.trim()) return null;
+    if (/<!DOCTYPE|<!ENTITY/i.test(xmlText)) return null;
+    const cleaned = xmlText
+      .replace(/<\?xml[\s\S]*?\?>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '');
+    const root = { tag: '#document', children: [], text: '' };
+    const stack = [root];
+    const tokenRe = /<!\[CDATA\[([\s\S]*?)\]\]>|<(\/?)([A-Za-z_][\w.:-]*)(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>|([^<]+)/g;
+    let match;
+    while ((match = tokenRe.exec(cleaned)) !== null) {
+      if (match[1] !== undefined) {
+        stack[stack.length - 1].text += match[1];
+      } else if (match[3] !== undefined) {
+        const isClose = match[2] === '/';
+        const tag = match[3];
+        const isSelf = match[4] === '/';
+        if (isClose) {
+          if (stack.length > 1 && stack[stack.length - 1].tag.toLowerCase() === tag.toLowerCase()) {
+            stack.pop();
+          } else {
+            // Find matching ancestor to tolerate minor tag nesting quirks
+            let found = -1;
+            for (let i = stack.length - 1; i >= 1; i--) {
+              if (stack[i].tag.toLowerCase() === tag.toLowerCase()) { found = i; break; }
+            }
+            if (found > 0) stack.length = found;
+            else return null;
+          }
+        } else {
+          const node = { tag, children: [], text: '' };
+          stack[stack.length - 1].children.push(node);
+          if (!isSelf) stack.push(node);
+        }
+      } else if (match[5] !== undefined) {
+        stack[stack.length - 1].text += decodeXmlEntities(match[5]);
+      }
+    }
+    if (stack.length !== 1) return null;
+    return root;
+  }
+
+  function xmlQueryAll(node, path) {
+    const parts = String(path || '').split('>').map((p) => p.trim().toLowerCase()).filter(Boolean);
+    if (!node || !parts.length) return [];
+    let current = [node];
+    for (const part of parts) {
+      const next = [];
+      for (const cur of current) {
+        for (const ch of (cur.children || [])) {
+          if (ch.tag.toLowerCase() === part) next.push(ch);
+        }
+      }
+      current = next;
+    }
+    return current;
+  }
+
+  function xmlQuery(node, path) {
+    return xmlQueryAll(node, path)[0] || null;
+  }
+
+  function analyzeOPNsense(xmlText) {
+    const doc = parseXmlTree(xmlText);
+    if (!doc) {
+      return { error: 'Invalid XML: could not parse OPNsense config.xml.' };
+    }
+    const root = xmlQuery(doc, 'opnsense') || xmlQuery(doc, 'pfsense');
+    if (!root) {
+      return { error: 'Unrecognized XML structure: expected <opnsense> root element.' };
+    }
+    const textOf = (sel) => (xmlQuery(root, sel)?.text || '').trim();
+    const findings = [];
+
+    const webProto = textOf('system > webgui > protocol').toLowerCase();
+    const webIfs = textOf('system > webgui > interfaces').toLowerCase();
+    if (webProto === 'http') {
+      findings.push({
+        severity: 'high',
+        id: 'OPN-001',
+        title: 'WebGUI uses unencrypted HTTP',
+        detail: 'Management interface is configured for plaintext HTTP instead of HTTPS.',
+        recommendation: 'Switch System -> Settings -> Administration -> Protocol to HTTPS.'
+      });
+    }
+    const filterRules = xmlQueryAll(root, 'filter > rule');
+    const wanGuiRule = filterRules.some((r) => {
+      const type = (xmlQuery(r, 'type')?.text || 'pass').trim().toLowerCase();
+      const iface = (xmlQuery(r, 'interface')?.text || '').trim().toLowerCase();
+      const dstPort = (xmlQuery(r, 'destination > port')?.text || '').trim();
+      const webPort = textOf('system > webgui > port') || (webProto === 'http' ? '80' : '443');
+      return type === 'pass' && iface.includes('wan') && (dstPort === webPort || dstPort === '443' || dstPort === '8443');
+    });
+    if (webIfs.includes('wan') || wanGuiRule) {
+      findings.push({
+        severity: 'high',
+        id: 'OPN-002',
+        title: 'WebGUI exposed on WAN interface',
+        detail: 'Firewall rules or interface bindings allow reaching the management UI from WAN.',
+        recommendation: 'Restrict WebGUI to LAN/VPN management interfaces and remove WAN pass rules targeting the GUI port.'
+      });
+    }
+
+    const sshEnabled = textOf('system > ssh > enabled');
+    const permitRoot = textOf('system > ssh > permitrootlogin');
+    const passAuth = textOf('system > ssh > passwordauth');
+    if (sshEnabled && permitRoot === '1') {
+      findings.push({
+        severity: 'high',
+        id: 'OPN-003',
+        title: 'SSH root login is enabled',
+        detail: 'Direct root SSH access increases brute-force and lateral-movement risk.',
+        recommendation: 'Disable "Permit root user login" under System -> Settings -> Administration -> Secure Shell.'
+      });
+    }
+    if (sshEnabled && passAuth === '1') {
+      findings.push({
+        severity: 'medium',
+        id: 'OPN-004',
+        title: 'SSH password authentication is enabled',
+        detail: 'SSH accepts passwords instead of enforcing key-only authentication.',
+        recommendation: 'Disable password login and require SSH public keys for admin accounts.'
+      });
+    }
+
+    const wan = xmlQuery(root, 'interfaces > wan');
+    if (wan) {
+      if (!xmlQuery(wan, 'blockpriv')) {
+        findings.push({
+          severity: 'medium',
+          id: 'OPN-005',
+          title: 'WAN does not block private networks (RFC 1918)',
+          detail: 'Private source addresses (10/8, 172.16/12, 192.168/16) are not blocked on WAN.',
+          recommendation: 'Enable "Block private networks" on the WAN interface (unless behind an upstream private router).'
+        });
+      }
+      if (!xmlQuery(wan, 'blockbogons')) {
+        findings.push({
+          severity: 'medium',
+          id: 'OPN-006',
+          title: 'WAN does not block bogon networks',
+          detail: 'Unallocated or reserved source IP space is not dropped on WAN.',
+          recommendation: 'Enable "Block bogon networks" on the WAN interface.'
+        });
+      }
+    }
+
+    filterRules.forEach((r, idx) => {
+      const type = (xmlQuery(r, 'type')?.text || 'pass').trim().toLowerCase();
+      const iface = (xmlQuery(r, 'interface')?.text || '').trim().toLowerCase();
+      const srcAny = !!xmlQuery(r, 'source > any');
+      const dstAny = !!xmlQuery(r, 'destination > any');
+      const disabled = !!xmlQuery(r, 'disabled');
+      if (!disabled && type === 'pass' && iface.includes('wan') && srcAny && dstAny) {
+        findings.push({
+          severity: 'high',
+          id: 'OPN-007',
+          title: 'WAN rule allows any -> any traffic',
+          detail: 'Rule #' + (idx + 1) + ' on WAN passes traffic from any source to any destination.',
+          recommendation: 'Replace with least-privilege rules specifying exact source IPs, destination hosts, and ports.'
+        });
+      }
+    });
+
+    const unboundEnabled = textOf('OPNsense > unboundplus > general > enabled') || textOf('unbound > enable');
+    const dnssec = textOf('OPNsense > unboundplus > general > dnssec') || textOf('unbound > dnssec');
+    if (unboundEnabled && dnssec !== '1') {
+      findings.push({
+        severity: 'low',
+        id: 'OPN-008',
+        title: 'Unbound DNSSEC validation is disabled',
+        detail: 'DNS answers are not cryptographically validated against spoofing.',
+        recommendation: 'Enable DNSSEC support under Services -> Unbound DNS -> General.'
+      });
+    }
+
+    const hasBackup = !!(
+      xmlQuery(root, 'OPNsense > backup') ||
+      xmlQuery(root, 'system > backup') ||
+      xmlQuery(root, 'OPNsense > GitBackup') ||
+      xmlQuery(root, 'system > acb')
+    );
+    if (!hasBackup) {
+      findings.push({
+        severity: 'medium',
+        id: 'OPN-009',
+        title: 'No automatic config backup configured',
+        detail: 'No automated remote/encrypted backup plugin configuration was detected in config.xml.',
+        recommendation: 'Configure encrypted automatic backups (e.g., os-git-backup, S3, Nextcloud, or scheduled export).'
+      });
+    }
+
+    return {
+      vendor: 'OPNsense',
+      metaLine: filterRules.length + ' firewall rules reviewed · ' + findings.length + ' findings',
+      statLabel: 'Rules',
+      statValue: filterRules.length,
+      counts: buildCounts(findings),
+      findings
+    };
+  }
+
   root.BesfortAnalyzers = {
     buildCounts,
     sanitizeText,
     countNotChecked,
     detectVendor,
+    analyzeOPNsense,
     analyzeEntraCA,
     analyzeVeeam,
     analyzeMikroTik

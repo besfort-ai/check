@@ -727,7 +727,7 @@ set allowed-interface-list=all
         ext: '.xml,.txt',
         desc: 'Checks OPNsense config.xml exports for WAN WebGUI exposure, SSH settings, bogons, permissive rules, DNSSEC, and backups.',
         dropTitle: 'Drop an OPNsense <code>config.xml</code> export here',
-        dropHint: 'Parsed locally with browser DOMParser. Zero bytes leave this device.',
+        dropHint: 'Parsed locally in a Web Worker. Zero bytes leave this device.',
         engineLabel: 'Client-side offline rules',
         engineClass: 'preview',
         engineShort: 'Offline XML',
@@ -809,7 +809,7 @@ set allowed-interface-list=all
           wasmReady = false;
           wasmError = msg.error || 'Could not load besfort-check.wasm';
           updateIdleStatus();
-        } else if (msg.type === 'result' || msg.type === 'need-dom') {
+        } else if (msg.type === 'result') {
           const resolver = pendingReqs.get(msg.id);
           if (resolver) {
             pendingReqs.delete(msg.id);
@@ -836,17 +836,7 @@ set allowed-interface-list=all
         }
         const id = ++reqSeq;
         pendingReqs.set(id, (msg) => {
-          if (msg.type === 'need-dom' && msg.vendorKey === 'opnsense') {
-            const rep = analyzeOPNsense(text);
-            if (rep && !rep.error) {
-              rep.vendorKey = 'opnsense';
-              rep.engineShort = 'Offline XML';
-              rep.notChecked = 0;
-            }
-            resolve(rep);
-          } else {
-            resolve(msg.report || { error: 'No report returned.' });
-          }
+          resolve(msg.report || { error: 'No report returned.' });
         });
         w.postMessage({ type: 'check', id, name, text, vendor });
       });
@@ -882,155 +872,6 @@ set allowed-interface-list=all
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
-
-    // --- OPNsense XML Analyzer (100% offline DOMParser) ---
-    function analyzeOPNsense(xmlText) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(xmlText, 'application/xml');
-      if (doc.querySelector('parsererror')) {
-        return { error: 'Invalid XML: could not parse OPNsense config.xml.' };
-      }
-      const root = doc.querySelector('opnsense') || doc.querySelector('pfsense');
-      if (!root) {
-        return { error: 'Unrecognized XML structure: expected <opnsense> root element.' };
-      }
-      const textOf = (sel) => (root.querySelector(sel)?.textContent || '').trim();
-      const findings = [];
-
-      // 1. WAN WebGUI exposure & HTTP protocol
-      const webProto = textOf('system > webgui > protocol').toLowerCase();
-      const webIfs = textOf('system > webgui > interfaces').toLowerCase();
-      if (webProto === 'http') {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-001',
-          title: 'WebGUI uses unencrypted HTTP',
-          detail: 'Management interface is configured for plaintext HTTP instead of HTTPS.',
-          recommendation: 'Switch System → Settings → Administration → Protocol to HTTPS.'
-        });
-      }
-      const filterRules = Array.from(root.querySelectorAll('filter > rule'));
-      const wanGuiRule = filterRules.some(r => {
-        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
-        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
-        const dstPort = (r.querySelector('destination > port')?.textContent || '');
-        const webPort = textOf('system > webgui > port') || (webProto === 'http' ? '80' : '443');
-        return type === 'pass' && iface.includes('wan') && (dstPort === webPort || dstPort === '443' || dstPort === '8443');
-      });
-      if (webIfs.includes('wan') || wanGuiRule) {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-002',
-          title: 'WebGUI exposed on WAN interface',
-          detail: 'Firewall rules or interface bindings allow reaching the management UI from WAN.',
-          recommendation: 'Restrict WebGUI to LAN/VPN management interfaces and remove WAN pass rules targeting the GUI port.'
-        });
-      }
-
-      // 2. SSH root/password login
-      const sshEnabled = textOf('system > ssh > enabled');
-      const permitRoot = textOf('system > ssh > permitrootlogin');
-      const passAuth = textOf('system > ssh > passwordauth');
-      if (sshEnabled && permitRoot === '1') {
-        findings.push({
-          severity: 'high',
-          id: 'OPN-003',
-          title: 'SSH root login is enabled',
-          detail: 'Direct root SSH access increases brute-force and lateral-movement risk.',
-          recommendation: 'Disable "Permit root user login" under System → Settings → Administration → Secure Shell.'
-        });
-      }
-      if (sshEnabled && passAuth === '1') {
-        findings.push({
-          severity: 'medium',
-          id: 'OPN-004',
-          title: 'SSH password authentication is enabled',
-          detail: 'SSH accepts passwords instead of enforcing key-only authentication.',
-          recommendation: 'Disable password login and require SSH public keys for admin accounts.'
-        });
-      }
-
-      // 3. WAN blockpriv / blockbogons
-      const wan = root.querySelector('interfaces > wan');
-      if (wan) {
-        if (!wan.querySelector('blockpriv')) {
-          findings.push({
-            severity: 'medium',
-            id: 'OPN-005',
-            title: 'WAN does not block private networks (RFC 1918)',
-            detail: 'Private source addresses (10/8, 172.16/12, 192.168/16) are not blocked on WAN.',
-            recommendation: 'Enable "Block private networks" on the WAN interface (unless behind an upstream private router).'
-          });
-        }
-        if (!wan.querySelector('blockbogons')) {
-          findings.push({
-            severity: 'medium',
-            id: 'OPN-006',
-            title: 'WAN does not block bogon networks',
-            detail: 'Unallocated or reserved source IP space is not dropped on WAN.',
-            recommendation: 'Enable "Block bogon networks" on the WAN interface.'
-          });
-        }
-      }
-
-      // 4. Overly permissive WAN any -> any pass rule
-      filterRules.forEach((r, idx) => {
-        const type = (r.querySelector('type')?.textContent || 'pass').toLowerCase();
-        const iface = (r.querySelector('interface')?.textContent || '').toLowerCase();
-        const srcAny = !!r.querySelector('source > any');
-        const dstAny = !!r.querySelector('destination > any');
-        const disabled = !!r.querySelector('disabled');
-        if (!disabled && type === 'pass' && iface.includes('wan') && srcAny && dstAny) {
-          findings.push({
-            severity: 'high',
-            id: 'OPN-007',
-            title: 'WAN rule allows any → any traffic',
-            detail: 'Rule #' + (idx + 1) + ' on WAN passes traffic from any source to any destination.',
-            recommendation: 'Replace with least-privilege rules specifying exact source IPs, destination hosts, and ports.'
-          });
-        }
-      });
-
-      // 5. Unbound DNSSEC
-      const unboundEnabled = textOf('OPNsense > unboundplus > general > enabled') || textOf('unbound > enable');
-      const dnssec = textOf('OPNsense > unboundplus > general > dnssec') || textOf('unbound > dnssec');
-      if (unboundEnabled && dnssec !== '1') {
-        findings.push({
-          severity: 'low',
-          id: 'OPN-008',
-          title: 'Unbound DNSSEC validation is disabled',
-          detail: 'DNS answers are not cryptographically validated against spoofing.',
-          recommendation: 'Enable DNSSEC support under Services → Unbound DNS → General.'
-        });
-      }
-
-      // 6. Auto config backup
-      const hasBackup = !!(
-        root.querySelector('OPNsense > backup') ||
-        root.querySelector('system > backup') ||
-        root.querySelector('OPNsense > GitBackup') ||
-        root.querySelector('system > acb')
-      );
-      if (!hasBackup) {
-        findings.push({
-          severity: 'medium',
-          id: 'OPN-009',
-          title: 'No automatic config backup configured',
-          detail: 'No automated remote/encrypted backup plugin configuration was detected in config.xml.',
-          recommendation: 'Configure encrypted automatic backups (e.g., os-git-backup, S3, Nextcloud, or scheduled export).'
-        });
-      }
-
-      return {
-        vendor: 'OPNsense',
-        metaLine: filterRules.length + ' firewall rules reviewed · ' + findings.length + ' findings',
-        statLabel: 'Rules',
-        statValue: filterRules.length,
-        counts: buildCounts(findings),
-        findings
-      };
-    }
-
 
     function renderFindingCards(findings) {
       if (!findings || !findings.length) {
@@ -1068,15 +909,6 @@ set allowed-interface-list=all
     }
 
     function scoreSingleText(name, text, vendor) {
-      if (vendor === 'opnsense') {
-        const rep = analyzeOPNsense(text);
-        if (rep && !rep.error) {
-          rep.vendorKey = 'opnsense';
-          rep.engineShort = 'Offline XML';
-          rep.notChecked = 0;
-        }
-        return Promise.resolve(rep);
-      }
       return runInWorker(name, text, vendor);
     }
 
