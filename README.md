@@ -12,7 +12,7 @@ Live site: https://check.besfort.ai
 - **Veeam survivability JSON:** immutability, retention length, encryption, MFA, Four-Eyes authorization and offsite copies.
 - **MikroTik `/export` (`.rsc`):** insecure services, admin access limits, input drop rules, DNS resolver exposure and MAC-server scope.
 
-All checks enforce a 25 MB client-side file cap, strict HTML escaping, and a Content Security Policy locked to `connect-src 'self'`. Every export stays in browser memory and disappears when you refresh the tab.
+All checks run locally in browser memory with a 25 MB file cap and a strict Content Security Policy set in `public/_headers`. Every export disappears when you refresh the tab.
 
 ## Verify offline
 
@@ -28,10 +28,10 @@ npx wrangler dev
 
 ## Deployment
 
-Every push to `main` runs `.github/workflows/deploy.yml`, verifies the static assets, deploys to Cloudflare Workers (`check.besfort.ai`), and checks the live endpoints. Configure the `CLOUDFLARE_API_TOKEN` repository secret and `CLOUDFLARE_ACCOUNT_ID` repository variable.
+Pushes to `main` deploy to Cloudflare Workers (`check.besfort.ai`).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The Inter and JetBrains Mono fonts are under the SIL Open Font License; see [public/fonts/OFL.txt](public/fonts/OFL.txt). Go runtime components (`public/wasm_exec.js` and `public/besfort-check.wasm`) are covered by the BSD 3-Clause License; see [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 Automated baseline check, not a full security audit. All product names and trademarks belong to their owners. Besfort is independent and not affiliated with, endorsed by or sponsored by any company mentioned here.
